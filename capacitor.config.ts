@@ -16,9 +16,9 @@ const config: CapacitorConfig = {
       // Full screen: the status and navigation bars hide (a swipe shows them for a moment).
       hidden: true,
       style: 'DARK',
-      // The page gets --safe-area-inset-* so the HUD stays clear of a camera cutout.
-      insetsHandling: 'css',
-      initialViewportFitValueHint: 'cover',
+      // The game draws under a camera cutout itself; MainActivity hands the page the cutout's size
+      // (--safe-area-inset-*). The plugin's own handling would pad the whole view on older WebViews.
+      insetsHandling: 'disable',
     },
   },
 }

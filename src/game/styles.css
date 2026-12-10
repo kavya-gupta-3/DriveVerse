@@ -588,7 +588,11 @@
 }
 
 /* ---- wider stages ------------------------------------------------------ */
+/* A phone on its side: a middling little map. A tablet or a computer, with height to spare: the big one. */
 @container (min-width: 50rem) {
+  .dvh__map { width: 8rem; height: 8rem; }
+}
+@container (min-width: 50rem) and (min-height: 40rem) {
   .dvh__map { width: 10.5714rem; height: 10.5714rem; }
   .dvh__tl { left: 1.1429rem; top: 1.1429rem; }
   .dvh__btns { right: 1.1429rem; top: 1.1429rem; }
