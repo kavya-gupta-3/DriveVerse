@@ -1,0 +1,15 @@
+# Dependencies and builds (Vercel and the Android build make their own)
+node_modules/
+dist/
+.vercel/
+
+# Local tools and system files
+.claude/
+.DS_Store
+*.log
+
+# Signing keys never go in the repository
+*.jks
+*.keystore
+keystore.properties
+android/app/release/

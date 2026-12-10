@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0D1120</color>
+    <!-- The game's night blue: behind the launch screen and the web view. -->
+    <color name="dv_bg">#0D1120</color>
+</resources>

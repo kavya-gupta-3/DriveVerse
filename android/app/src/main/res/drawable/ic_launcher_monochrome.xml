@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon (Android 13+): the sun on the horizon and the road running to it, in one tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- the sun -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M54,32a12,12 0,1 1,0 24a12,12 0,1 1,0 -24z" />
+    <!-- the horizon -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M27,58.5h54v2.5h-54z" />
+    <!-- the road, with its centre line cut out -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M52.4,63 L55.6,63 L74,92 L34,92 Z M53.7,66 L54.3,66 L54.6,70 L53.4,70 Z M53.2,73.5 L54.8,73.5 L55.4,79.5 L52.6,79.5 Z M52.4,84 L55.6,84 L56.4,92 L51.6,92 Z" />
+</vector>

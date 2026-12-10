@@ -1,0 +1,820 @@
+/*
+ * Driveverse — everything drawn over the 3D view: the HUD and its touch
+ * controls, the garage, the menu, the big map and the title screen.
+ *
+ * The look is the app's own (src/app/app.css holds the tokens): night-blue
+ * glass, warm white type, headlight amber as the one accent, headings and
+ * figures in a condensed road-sign face. Sizes are in em so "Larger text"
+ * scales everything from the root. There is no backdrop blur anywhere: over
+ * a live 3D view it costs a phone's GPU a full extra pass every frame.
+ */
+.dv {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--dv-text);
+  font-size: 1rem;
+  line-height: 1.35;
+  font-family: var(--dv-body);
+  background: var(--dv-bg);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Everything over the picture keeps clear of a camera cutout and rounded corners, with the same room on both sides
+   so it sits centred. The picture, and the backdrops of the full-screen pages (--dv-bleed), fill the whole screen. */
+.dv { --dv-sx: max(var(--dv-safe-l), var(--dv-safe-r)); }
+.dv__safe {
+  position: absolute; top: var(--dv-safe-t); right: var(--dv-sx); bottom: var(--dv-safe-b); left: var(--dv-sx);
+  container-type: size; pointer-events: none;
+  --dv-bleed: calc(-1 * var(--dv-safe-t)) calc(-1 * var(--dv-sx)) calc(-1 * var(--dv-safe-b));
+}
+.dv__safe > * { pointer-events: auto; }
+.dv--large { font-size: 1.1786rem; }
+.dv--contrast { --dv-glass: rgba(0, 0, 0, 0.88); --dv-glass-2: rgba(0, 0, 0, 0.97); --dv-edge: rgba(255, 255, 255, 0.55); }
+.dv--calm, .dv--calm::before, .dv--calm::after, .dv--calm *, .dv--calm *::before, .dv--calm *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.dv__view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+.dv__veil { position: absolute; inset: 0; background: rgba(8, 10, 14, 0.82); z-index: 4; }
+/* No weight of its own, so every button's own colour and face win. */
+:where(.dv) button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.dv button:focus-visible { outline: 2px solid var(--dv-accent); outline-offset: 2px; }
+.dv h2 { margin: 0; font-family: var(--dv-display); font-weight: 800; font-size: 1.6em; line-height: 1.1; letter-spacing: 0.03em; text-transform: uppercase; }
+.dv p { margin: 0; }
+
+/* ---- round glass button --------------------------------------------- */
+.dvb {
+  width: 3.1429rem; height: 3.1429rem; flex: none;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--dv-edge);
+  background: var(--dv-glass);
+  font-weight: 700; font-size: 1.15em;
+  transition: background-color 0.15s, transform 0.1s;
+}
+.dvb:hover { background: var(--dv-glass-2); }
+.dvb:active { transform: scale(0.94); }
+.dvb:disabled { opacity: 0.4; cursor: default; }
+.dvb--on, .dvb--on:hover { background: var(--dv-accent-fill); color: var(--dv-ink); border-color: transparent; }
+
+/* ---- HUD -------------------------------------------------------------- */
+.dvh { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.dvh > * { pointer-events: auto; }
+.dvh__tl { position: absolute; left: 0.8571rem; top: 0.8571rem; display: flex; align-items: flex-start; gap: 0.7143rem; pointer-events: none; }
+/* The minimap sits in a ring: a dark bezel with a thin line of the accent round it. */
+.dvh__mapframe {
+  position: relative; flex: none; border-radius: 50%; padding: 0.2857rem; border: 0; pointer-events: auto; cursor: pointer;
+  background: linear-gradient(160deg, rgba(30, 36, 46, 0.92), rgba(8, 10, 14, 0.92));
+  box-shadow: 0 0.4286rem 1.7143rem rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.dvh__mapframe::after {
+  content: ''; position: absolute; inset: 1px; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid color-mix(in srgb, var(--dv-accent) 65%, transparent);
+}
+.dvh__map { display: block; width: 6.8571rem; height: 6.8571rem; border-radius: 50%; }
+.dvh__where {
+  display: flex; flex-direction: column; gap: 0.2143rem; margin-top: 0.4286rem; padding: 0.5rem 0.8571rem 0.5714rem;
+  border-radius: 0.8571rem; background: var(--dv-glass); border: 1px solid var(--dv-edge); max-width: 44cqw;
+}
+.dvh__place { font-family: var(--dv-display); font-weight: 600; font-size: 1.1em; letter-spacing: 0.05em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dvh__place:empty { display: none; }
+.dvh__clockrow { display: flex; align-items: center; gap: 0.3571rem; font-size: 0.9em; opacity: 0.8; }
+.dvh__nitrotrack { fill: none; stroke: rgba(255, 255, 255, 0.1); stroke-width: 4; stroke-linecap: round; }
+.dvh__nitro { fill: none; stroke: #3fb6ff; stroke-width: 4; stroke-linecap: round; transition: stroke 0.15s; }
+.dvh__nitro--full { stroke: #3fd3ff; }
+.dvh__nitro--on { stroke: #bff4ff; filter: drop-shadow(0 0 0.2857rem #3fd3ff); }
+.dvh__mapframe:active { transform: scale(0.97); }
+.dvh__pinrow { display: flex; align-items: center; gap: 0.3571rem; font-size: 0.82em; font-weight: 700; color: #ff8fa8; }
+.dvh__pinrow[hidden] { display: none; }
+.dvh__pinrow svg, .dvh__clockrow svg { width: 1rem; height: 1rem; flex: none; }
+.dvh__clockrow svg { width: 0.9286rem; height: 0.9286rem; }
+.dvh__clock { font-family: var(--dv-num); font-variant-numeric: tabular-nums; }
+/* The buttons on the right share one glass rail. */
+.dvh__btns {
+  position: absolute; right: 0.8571rem; top: 0.8571rem; display: flex; flex-direction: column; padding: 0.2857rem; gap: 2px;
+  border-radius: 1.1429rem; background: var(--dv-glass); border: 1px solid var(--dv-edge); box-shadow: 0 0.4286rem 1.7143rem rgba(0, 0, 0, 0.35);
+}
+.dvr {
+  width: 3.1429rem; height: 3.1429rem; display: grid; place-items: center; border: 0; border-radius: 0.8571rem; background: transparent;
+  transition: background-color 0.15s, color 0.15s;
+}
+.dvr:hover { background: rgba(255, 255, 255, 0.1); }
+.dvr--on, .dvr--on:hover { background: var(--dv-accent-fill); color: var(--dv-ink); }
+.dvh__toasts { position: absolute; left: 50%; top: 0.8571rem; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.4286rem; width: min(70cqw, 30rem); pointer-events: none; }
+.dvh__toast {
+  padding: 0.5714rem 1.1429rem 0.5714rem 1rem; border-radius: 0.8571rem; background: var(--dv-glass-2); border: 1px solid var(--dv-edge);
+  border-left: 0.2143rem solid rgba(255, 255, 255, 0.5); box-shadow: 0 0.4286rem 1.4286rem rgba(0, 0, 0, 0.35);
+  font-size: 0.93em; font-weight: 600; text-align: center; animation: dv-in 0.25s ease-out;
+}
+.dvh__toast--good { border-left-color: var(--dv-accent); }
+.dvh__toast--warn { border-left-color: var(--dv-rose); color: #ffd3de; }
+@keyframes dv-in { from { opacity: 0; transform: translateY(-6px); } }
+.dvh__hint {
+  position: absolute; left: 50%; bottom: 10.7143rem; transform: translateX(-50%); width: min(88cqw, 45.7143rem);
+  padding: 0.7143rem 1.1429rem; border-radius: 1rem; background: var(--dv-glass-2); border: 1px solid var(--dv-edge);
+  font-size: 0.9em; text-align: center; pointer-events: none; box-shadow: 0 0.4286rem 1.5714rem rgba(0, 0, 0, 0.35);
+}
+.dvh__prompt {
+  position: absolute; left: 50%; bottom: 14.2857rem; transform: translateX(-50%);
+  min-height: 3.5714rem; padding: 0 2.1429rem; border-radius: 0.2857rem; border: 0;
+  background: var(--dv-accent-fill); color: var(--dv-ink); font-family: var(--dv-display); font-weight: 800; font-size: 1.15em;
+  letter-spacing: 0.06em; text-transform: uppercase; clip-path: polygon(1rem 0, 100% 0, calc(100% - 1rem) 100%, 0 100%);
+  display: flex; align-items: center; gap: 0.7143rem; white-space: nowrap;
+}
+.dvh__prompt kbd { font: inherit; font-size: 0.78em; padding: 1px 0.5rem; border-radius: 0.2857rem; background: rgba(0, 0, 0, 0.2); }
+/* The speedometer: the revs run round a ring, the speed in the middle, the gear below it. */
+.dvh__speed {
+  position: absolute; right: 1.1429rem; bottom: 1.1429rem; width: 9.4286rem; height: 9.4286rem; border-radius: 50%;
+  display: grid; place-items: center; pointer-events: none;
+  background: radial-gradient(circle at 50% 38%, rgba(27, 31, 56, 0.92), rgba(7, 9, 18, 0.9) 72%);
+  box-shadow: 0 0.5714rem 2rem rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.dvh__dial { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dvh__dial circle { fill: none; stroke-width: 7; stroke-linecap: round; }
+.dvh__ring { stroke: rgba(255, 255, 255, 0.12); }
+.dvh__red { stroke: rgba(255, 70, 58, 0.45); stroke-linecap: butt !important; }
+.dvh__arc { stroke: var(--dv-accent); transition: stroke-dasharray 0.08s linear; }
+.dvh__arc--hot { stroke: #ff5a4d; }
+.dvh__num {
+  grid-area: 1 / 1; margin-top: -10px; font-family: var(--dv-num); font-size: 3.1em; font-weight: 800;
+  line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+}
+.dvh__unit { grid-area: 1 / 1; margin-top: 3.2857rem; font-family: var(--dv-display); font-weight: 600; font-size: 0.82em; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.7; }
+.dvh__gear {
+  grid-area: 1 / 1; align-self: end; margin-bottom: 0.4286rem; min-width: 1.8571rem; padding: 1px 0.5rem; border-radius: 0.5rem; text-align: center;
+  font-family: var(--dv-num); font-weight: 800; font-size: 1.08em; background: var(--dv-accent-fill); color: var(--dv-ink);
+}
+
+/* ---- touch controls --------------------------------------------------- */
+/* Each block sits in a bottom corner and grows or shrinks from it (Menu → Controls → Size), never past the room the
+   screen has (touchpad.tsx fitPad). The set's wrapper is only a handle: its pieces lie in the HUD as before. */
+.dvt-set { display: contents; }
+.dvt { position: absolute; bottom: 16px; display: flex; gap: 10px; align-items: flex-end; transform: scale(var(--pad-k, 1)); transition: opacity 0.2s; }
+.dvt--left { left: 12px; transform-origin: 0 100%; }
+.dvt--right { right: 12px; transform-origin: 100% 100%; }
+.dvt--stack { flex-direction: column; align-items: flex-start; }
+.dvt--stack.dvt--right { align-items: flex-end; }
+/* The pedals keep the go pedal on the outside, whichever side they are on. */
+.dvt--drive.dvt--left, .dvt--out.dvt--right { flex-direction: row-reverse; }
+.dvt__col { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.dvt__small { width: 48px; height: 48px; }
+.dvt__steer {
+  position: relative; width: min(190px, 46cqw); height: 84px; border-radius: 42px;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 12px;
+  background: var(--dv-glass); border: 1px solid var(--dv-edge); touch-action: none;
+}
+.dvt__knob {
+  position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); pointer-events: none;
+}
+.dvt__col--nitro { justify-content: center; align-self: center; }
+.dvt__nitro {
+  --n: 100%;
+  width: 64px; height: 64px; border-radius: 50%; border: 0; padding: 0; font-weight: 900; font-size: 0.9em; letter-spacing: 0.02em; color: #e8fbff;
+  background: radial-gradient(circle at 50% 40%, rgba(20, 30, 44, 0.9) 54%, transparent 56%), conic-gradient(#3fd3ff var(--n), rgba(255, 255, 255, 0.14) 0);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); touch-action: none; transition: transform 0.1s, box-shadow 0.15s;
+}
+.dvt__nitro--on { transform: scale(0.94); box-shadow: 0 0 0 3px rgba(63, 211, 255, 0.5), 0 0 22px rgba(63, 211, 255, 0.75); }
+.dvt__nitro--empty { opacity: 0.55; }
+.dvt__tilt {
+  position: relative; width: min(190px, 46cqw); height: 84px; border-radius: 42px; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: var(--dv-glass); border: 1px solid var(--dv-edge);
+}
+.dvt__tiltdial { position: relative; width: 92px; height: 46px; overflow: hidden; }
+.dvt__tiltdial::before {
+  content: ''; position: absolute; left: 0; top: 4px; width: 92px; height: 92px; border-radius: 50%; box-sizing: border-box;
+  border: 5px solid rgba(255, 255, 255, 0.16); border-top-color: color-mix(in srgb, var(--dv-accent) 70%, transparent);
+}
+.dvt__tiltneedle {
+  position: absolute; left: 50%; bottom: -4px; width: 4px; height: 40px; border-radius: 2px; background: #fff;
+  transform: translateX(-50%); transform-origin: 50% 100%; box-shadow: 0 0 6px rgba(0, 0, 0, 0.6);
+}
+.dvt__tilttext { font-size: 0.68em; opacity: 0.75; }
+.dvt__pedal {
+  display: grid; place-items: center; border-radius: 18px; border: 1px solid var(--dv-edge); background: var(--dv-glass); touch-action: none;
+}
+.dvt__pedal:active { background: var(--dv-glass-2); }
+.dvt__pedal--brake { width: 76px; height: 92px; }
+.dvt__pedal--gas { width: 84px; height: 108px; background: rgba(255, 255, 255, 0.2); }
+/* Arrow buttons: round, thumb-sized. */
+.dvt__arrow {
+  width: 84px; height: 84px; border-radius: 50%; padding: 0; display: grid; place-items: center;
+  border: 1px solid var(--dv-edge); background: var(--dv-glass); touch-action: none; transition: transform 0.08s, background-color 0.1s;
+}
+.dvt__arrow:active { background: var(--dv-glass-2); transform: scale(0.94); }
+.dvt__arrow--go { background: rgba(255, 255, 255, 0.2); }
+.dvt__col--mini { align-self: flex-start; }
+/* In place of the go pedal when the car drives on by itself. */
+.dvt__auto {
+  display: grid; place-items: center; width: 84px; height: 48px; border-radius: 14px; font-size: 0.72em; font-weight: 800; letter-spacing: 0.14em;
+  color: var(--dv-accent); border: 1px dashed color-mix(in srgb, var(--dv-accent) 60%, transparent); background: rgba(0, 0, 0, 0.3);
+}
+.dvt__auto--round { width: 84px; height: 84px; border-radius: 50%; }
+/* The steering wheel. */
+.dvt__wheelzone { width: 156px; height: 156px; border-radius: 50%; touch-action: none; display: grid; place-items: center; }
+.dvt__wheel { width: 100%; height: 100%; color: rgba(255, 255, 255, 0.92); filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.55)); pointer-events: none; }
+.dvt__wheel svg { display: block; width: 100%; height: 100%; }
+/* The joystick: its zone fills the lower part of the steering side; the base comes to the thumb. */
+/* The zones lie under the HUD's own buttons (the prompt, the map), which stay tappable over them. */
+.dvs { position: absolute; z-index: -1; bottom: 0; width: 46%; height: 64%; touch-action: none; --r: calc(64px * var(--pad-k, 1)); }
+.dvs--left { left: 0; }
+.dvs--right { right: 0; }
+.dvs__base {
+  position: absolute; left: calc(18px + var(--r)); top: calc(100% - 18px - var(--r)); width: calc(var(--r) * 2); height: calc(var(--r) * 2);
+  transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.06), rgba(10, 13, 18, 0.55)); border: 2px solid rgba(255, 255, 255, 0.28);
+}
+.dvs--right .dvs__base { left: calc(100% - 18px - var(--r)); }
+.dvs__base--on { border-color: color-mix(in srgb, var(--dv-accent) 80%, transparent); }
+.dvs__nub {
+  position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23% 0 0 -23%; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+.dvs__tick { position: absolute; left: 50%; width: 0; height: 0; margin-left: -7px; border: 7px solid transparent; }
+.dvs__tick--up { top: 6px; border-bottom-color: rgba(120, 255, 160, 0.8); border-top-width: 0; }
+.dvs__tick--down { bottom: 6px; border-top-color: rgba(255, 120, 110, 0.8); border-bottom-width: 0; }
+/* Drag to steer and Hold the sides: wide invisible zones, with a faint label. */
+.dvz { position: absolute; z-index: -1; bottom: 0; width: 50%; height: 64%; touch-action: none; }
+.dvz--left { left: 0; }
+.dvz--right { right: 0; }
+.dvz--half.dvz--left { border-right: 1px dashed rgba(255, 255, 255, 0.12); }
+.dvz__hint {
+  position: absolute; left: 50%; top: 14%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; white-space: nowrap;
+  padding: 5px 12px; border-radius: 99px; font-size: 0.74em; background: var(--dv-glass); pointer-events: none;
+}
+.dvz__hint svg { width: 14px; height: 14px; }
+.dvz__mark { position: absolute; width: 2px; height: 72px; margin: -36px 0 0 -1px; background: rgba(255, 255, 255, 0.45); pointer-events: none; }
+.dvz__mark::after {
+  content: ''; position: absolute; top: 15px; left: calc(1px + var(--d, 0px) - 21px); width: 42px; height: 42px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+.dvt__small--brake { color: #ffb3ab; }
+.dv--touch .dvh__speed { right: auto; left: 50%; transform: translateX(-50%); bottom: 1.1429rem; width: 8rem; height: 8rem; font-size: 0.88em; }
+/* The prompt and the hints stand clear of the controls when these reach into the middle (--pad-top, set by fitPad). */
+.dv--touch .dvh__prompt { bottom: max(10rem, calc(var(--pad-top, 0px) + 1rem)); }
+.dv--touch .dvh__hint { bottom: max(14rem, calc(var(--pad-top, 0px) + 5rem)); }
+
+/* ---- garage ----------------------------------------------------------- */
+.dvg {
+  position: absolute; left: 0.8571rem; top: 0.8571rem; bottom: 0.8571rem; width: min(25rem, 42cqw); z-index: 3;
+  display: flex; flex-direction: column; gap: 0.5714rem; padding: 0.8571rem 0.9286rem 0.9286rem;
+  border-radius: 1.2857rem; background: linear-gradient(180deg, rgba(21, 25, 46, 0.96), rgba(10, 13, 26, 0.97));
+  border: 1px solid var(--dv-edge); border-top: 0.2143rem solid var(--dv-accent); box-shadow: 0 1.2857rem 3.5714rem rgba(0, 0, 0, 0.5);
+  overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
+}
+.dvg__eyebrow { display: flex; align-items: center; gap: 0.5rem; font-family: var(--dv-display); font-size: 0.9em; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dv-accent); }
+.dvg__eyebrow span { margin-left: auto; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.5); font-weight: 600; text-transform: none; }
+/* Gold for the ultra cars: their tab, their cards, their badge and the sheet's rim while one is chosen. */
+.dvg { --dv-gold: #f3c969; --dv-gold-2: #c8902c; }
+.dvg--ultra { border-color: color-mix(in srgb, var(--dv-gold) 55%, transparent); box-shadow: 0 1.2857rem 3.5714rem rgba(0, 0, 0, 0.5), 0 0 0 1px color-mix(in srgb, var(--dv-gold) 25%, transparent), 0 0 2.4286rem color-mix(in srgb, var(--dv-gold) 14%, transparent); }
+.dvg__tabs { display: flex; gap: 0.2857rem; flex: none; }
+.dvg__tab {
+  flex: 1 1 auto; min-width: 0; justify-content: center; min-height: 2.2857rem; padding: 0 0.5rem; border-radius: 71.3571rem; display: flex; align-items: center; gap: 0.3rem;
+  border: 1px solid var(--dv-edge); background: rgba(255, 255, 255, 0.05); font-weight: 700; font-size: 0.8em; white-space: nowrap;
+}
+.dvg__tab small { font-size: 0.78em; opacity: 0.6; font-family: var(--dv-num); }
+.dvg__tab svg { width: 1.0714rem; height: 1.0714rem; }
+.dvg__tab--on { background: var(--dv-accent-fill); color: var(--dv-ink); border-color: transparent; }
+.dvg__tab--ultra { color: var(--dv-gold); border-color: color-mix(in srgb, var(--dv-gold) 50%, transparent); }
+.dvg__tab--ultra.dvg__tab--on { background: linear-gradient(135deg, var(--dv-gold), var(--dv-gold-2)); color: #1d1405; }
+.dvg__eyebrow svg { width: 1.1429rem; height: 1.1429rem; }
+.dvg__head { display: flex; align-items: center; gap: 0.5714rem; }
+.dvg__head .dvb { width: 2.5714rem; height: 2.5714rem; }
+.dvg__title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; text-align: center; }
+.dvg__title h2 { font-size: 1.6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dvg__chips { display: flex; align-items: center; gap: 0.4286rem; flex-wrap: wrap; justify-content: center; }
+.dvg__chip { padding: 2px 0.7143rem; border-radius: 71.3571rem; font-size: 0.78em; font-weight: 700; background: rgba(255, 255, 255, 0.1); display: inline-flex; align-items: center; gap: 0.2857rem; }
+.dvg__chip--ultra { background: linear-gradient(135deg, var(--dv-gold), var(--dv-gold-2)); color: #1d1405; }
+.dvg__chip svg { width: 0.8571rem; height: 0.8571rem; }
+.dvg__count { font-size: 0.74em; opacity: 0.55; font-family: var(--dv-num); }
+/* The line about the car, and how far it has been driven, only where the screen is tall enough to keep it all in view. */
+.dvg__blurb { display: none; font-size: 0.92em; opacity: 0.82; text-align: center; }
+.dvg__livery .dvg__liveries { display: flex; gap: 0.45em; margin-left: auto; opacity: 1; font-size: 1em; }
+.dvg__facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4286rem; }
+.dvg__facts div { display: flex; flex-direction: column; align-items: center; padding: 0.3571rem 0.2143rem; border-radius: 0.7143rem; background: rgba(255, 255, 255, 0.06); }
+.dvg__facts b { font-family: var(--dv-num); font-size: 1.12em; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dvg__facts span { font-size: 0.7em; opacity: 0.65; white-space: nowrap; }
+.dvg__bars { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3571rem 0.8571rem; }
+.dvg__bar { display: grid; grid-template-columns: 6.2em 1fr; align-items: center; gap: 0.4286rem; font-size: 0.76em; }
+.dvg__track { display: block; height: 0.5rem; border-radius: 0.2857rem; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.dvg__track i { display: block; height: 100%; border-radius: 0.2857rem; background: linear-gradient(90deg, color-mix(in srgb, var(--dv-accent) 55%, transparent), var(--dv-accent)); transition: width 0.25s ease-out; }
+.dvg__driven { display: none; font-size: 0.8em; opacity: 0.7; text-align: center; }
+@container (min-height: 42rem) {
+  .dvg__blurb, .dvg__driven { display: block; }
+}
+.dvg__strip { display: flex; gap: 0.4286rem; overflow-x: auto; padding: 2px 2px 0.4286rem; touch-action: pan-x; scrollbar-width: thin; flex: none; scroll-snap-type: x proximity; }
+.dvg__card {
+  flex: none; width: 7.8571rem; padding: 0.4286rem 0.5714rem 0.5rem; border-radius: 0.8571rem; border: 1px solid var(--dv-edge); background: rgba(255, 255, 255, 0.05);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; scroll-snap-align: center;
+  transition: background-color 0.15s, border-color 0.15s, transform 0.12s;
+}
+.dvg__card:hover { background: rgba(255, 255, 255, 0.1); }
+.dvg__card:active { transform: scale(0.97); }
+.dvg__card b { font-size: 0.9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dvg__card span { font-size: 0.72em; opacity: 0.62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dvg__sil { width: 100%; height: 2.4286rem; margin-bottom: 0.1429rem; filter: drop-shadow(0 0.2143rem 0.2143rem rgba(0, 0, 0, 0.45)); }
+.dvg__card--on { border-color: var(--dv-accent); background: color-mix(in srgb, var(--dv-accent) 16%, rgba(255, 255, 255, 0.04)); box-shadow: inset 0 0 0 1px var(--dv-accent); }
+.dvg__card--on:hover { background: color-mix(in srgb, var(--dv-accent) 20%, rgba(255, 255, 255, 0.04)); }
+.dvg__card--ultra { border-color: color-mix(in srgb, var(--dv-gold) 35%, transparent); background: linear-gradient(160deg, color-mix(in srgb, var(--dv-gold) 10%, transparent), rgba(255, 255, 255, 0.03)); }
+.dvg__card--ultra.dvg__card--on { border-color: var(--dv-gold); box-shadow: inset 0 0 0 1px var(--dv-gold); background: linear-gradient(160deg, color-mix(in srgb, var(--dv-gold) 22%, transparent), rgba(255, 255, 255, 0.04)); }
+.dvg__livery {
+  display: flex; align-items: center; gap: 0.7143rem; padding: 0.4286rem 0.7143rem; border-radius: 0.8571rem;
+  background: color-mix(in srgb, var(--dv-gold) 8%, rgba(255, 255, 255, 0.03)); border: 1px solid color-mix(in srgb, var(--dv-gold) 35%, transparent);
+}
+.dvg__livery div { display: flex; flex-direction: column; min-width: 0; }
+.dvg__livery span { font-size: 0.8em; opacity: 0.75; }
+.dvg__swatch { flex: none; width: 2.1429rem; height: 2.1429rem; border-radius: 50%; box-shadow: inset 0 -6px 0.7143rem rgba(0, 0, 0, 0.35), inset 0 0.2143rem 0.4286rem rgba(255, 255, 255, 0.35), 0 0 0 2px var(--dv-gold); }
+/* One row of paints that slides sideways, so the sheet keeps its height. */
+.dvg__paints {
+  display: flex; gap: 0.4286rem; justify-content: safe center; flex: none; overflow-x: auto; padding: 0.3571rem;
+  touch-action: pan-x; scrollbar-width: none;
+}
+.dvg__paints::-webkit-scrollbar { display: none; }
+.dvg__paint {
+  flex: none; width: 1.8571rem; height: 1.8571rem; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; color: #fff;
+  box-shadow: inset 0 -6px 0.7143rem rgba(0, 0, 0, 0.35), inset 0 0.2143rem 0.4286rem rgba(255, 255, 255, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.25);
+  transition: transform 0.12s;
+}
+.dvg__paint:hover:not(:disabled) { transform: scale(1.1); }
+.dvg__paint svg { width: 1.0714rem; height: 1.0714rem; filter: drop-shadow(0 0 2px #000); }
+.dvg__paint--on { box-shadow: inset 0 -6px 0.7143rem rgba(0, 0, 0, 0.35), inset 0 0.2143rem 0.4286rem rgba(255, 255, 255, 0.35), 0 0 0 2px var(--dv-glass-2), 0 0 0 0.2857rem var(--dv-accent); }
+.dvg__paint:disabled { cursor: default; opacity: 0.5; }
+/* Drive stays in sight at the foot of the sheet however far it scrolls, on a dock the list fades under. */
+.dvg__dock {
+  position: sticky; bottom: 0; z-index: 1; margin-top: auto; flex: none; display: grid; padding-top: 0.4286rem;
+  background: linear-gradient(180deg, rgba(11, 14, 27, 0), rgba(11, 14, 27, 0.97) 38%);
+}
+.dvg__drive {
+  min-height: 3.1429rem; border: 0; border-radius: 1.1429rem; display: flex; align-items: center; justify-content: center; gap: 0.7143rem;
+  background: var(--dv-accent-fill); color: var(--dv-ink); font-family: var(--dv-display); font-weight: 800; font-size: 1.25em; letter-spacing: 0.1em; text-transform: uppercase;
+  border-radius: 0.4286rem; clip-path: polygon(1.1429rem 0, 100% 0, calc(100% - 1.1429rem) 100%, 0 100%);
+}
+
+/* ---- panels ----------------------------------------------------------- */
+/* The one row is as tall as the stage and no taller: without that a long card's "max-height: 100%" has nothing
+   definite to measure against, the card runs off the bottom, and the list inside never scrolls. */
+.dvp {
+  position: absolute; inset: var(--dv-bleed); z-index: 5; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center;
+  padding: calc(var(--dv-safe-t) + 0.7143rem) calc(var(--dv-sx) + 0.8571rem) calc(var(--dv-safe-b) + 0.7143rem); background: rgba(6, 8, 18, 0.66);
+  animation: dv-in 0.18s ease-out;
+}
+.dvp__card {
+  width: min(38.5714rem, 100%); max-height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 0.6429rem; padding: 0.7857rem 0.9286rem 0.9286rem;
+  position: relative; border-radius: 1.2857rem; background: linear-gradient(180deg, rgba(21, 25, 46, 0.98), rgba(11, 14, 27, 0.98));
+  border: 1px solid var(--dv-edge); box-shadow: 0 1.7143rem 4.2857rem rgba(0, 0, 0, 0.55);
+}
+.dvp__card::before {
+  content: ''; position: absolute; left: 1.5714rem; right: 1.5714rem; top: -1px; height: 0.2143rem; border-radius: 0 0 0.2143rem 0.2143rem; background: var(--dv-sunset); pointer-events: none;
+}
+/* As tall as its tab needs (never less than a steady minimum, so switching tabs does not make it jump about). */
+.dvp__card--wide { width: min(64.2857rem, 100%); min-height: min(100%, 32rem); }
+.dvp__card--note { text-align: center; gap: 0.5714rem; padding: 1.8571rem 1.5714rem; }
+/* The title, the menu's tabs and Close share one row; on a narrow screen the tabs take a row of their own below. */
+.dvp__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5714rem; }
+.dvp__top h2 { flex: none; }
+.dvp__close { margin-left: auto; width: 2.5714rem; height: 2.5714rem; }
+.dvm__tabs { display: flex; gap: 2px; padding: 0.2143rem; flex: 0 1 auto; min-width: 0; overflow-x: auto; touch-action: pan-x; border-radius: 0.8571rem; background: rgba(0, 0, 0, 0.3); scrollbar-width: none; }
+.dvm__tabs::-webkit-scrollbar { display: none; }
+.dvm__tab {
+  position: relative; flex: 1 0 auto; min-height: 2.5714rem; padding: 0 0.6429rem 0.1429rem; border-radius: 0.6429rem; border: 0; background: transparent;
+  display: flex; align-items: center; justify-content: center; gap: 0.3571rem; white-space: nowrap; opacity: 0.72;
+  font-family: var(--dv-display); font-weight: 600; font-size: 0.86em; letter-spacing: 0.05em; text-transform: uppercase;
+}
+.dvm__tab svg { width: 1.0714rem; height: 1.0714rem; flex: none; }
+/* Narrow: icon over a short label, so all the tabs fit across without a hidden scroll. */
+@container (max-width: 50rem) {
+  .dvp__top { flex-wrap: wrap; }
+  .dvp__top .dvm__tabs { order: 3; flex: 1 1 100%; }
+  .dvm__tab { flex-direction: column; gap: 2px; min-height: 3.2rem; padding: 0.2857rem 0.5rem 0.5rem; }
+}
+.dvm__tab:hover { opacity: 1; }
+.dvm__tab--on { background: rgba(255, 181, 71, 0.13); color: var(--dv-accent); opacity: 1; }
+.dvm__tab--on::after { content: ''; position: absolute; left: 24%; right: 24%; bottom: 0.2143rem; height: 0.2143rem; border-radius: 2px; background: var(--dv-accent); }
+.dvm__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; padding-right: 0.2857rem; }
+.dvm__body > * { flex: none; }
+/* A tab's sections: one column, or two balanced columns on a wide screen (.dvm__span runs across both). */
+.dvm__flow { display: flex; flex-direction: column; gap: 0.5714rem; }
+@container (min-width: 50rem) {
+  .dvm__flow { display: block; columns: 2; column-gap: 0.5714rem; margin-bottom: -0.5714rem; }
+  .dvm__flow > * { break-inside: avoid; margin-bottom: 0.5714rem; }
+  .dvm__flow > .dvm__span { column-span: all; }
+  .dvm__flow > button.dvm__span { display: block; width: 100%; }
+  /* Lists of small cards (goals, places) take three columns. */
+  .dvm__flow--list { columns: 3; }
+}
+.dvm__section { display: flex; flex-direction: column; gap: 0.4286rem; padding: 0.5714rem 0.8571rem 0.6429rem; border-radius: 1rem; background: rgba(255, 236, 210, 0.035); border: 1px solid rgba(255, 236, 210, 0.08); }
+.dvm__section h3 { margin: 0; display: flex; align-items: center; gap: 0.5714rem; font-family: var(--dv-display); font-size: 0.95em; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dv-accent); }
+.dvm__section h3::before { content: ''; flex: none; width: 1.1429rem; height: 0.2143rem; border-radius: 2px; background: currentColor; }
+.dvm__row { display: flex; flex-direction: column; gap: 0.3rem; }
+.dvm__row > span { font-size: 0.84em; opacity: 0.78; }
+.dvm__seg { display: flex; gap: 0.2143rem; flex-wrap: wrap; padding: 0.2143rem; border-radius: 0.8571rem; background: rgba(0, 0, 0, 0.28); }
+.dvm__opt { flex: 1; min-height: 2.3571rem; padding: 0 0.6429rem; border-radius: 0.5714rem; border: 0; background: transparent; white-space: nowrap; opacity: 0.82; transition: background-color 0.15s; font-family: var(--dv-display); font-weight: 600; font-size: 1em; letter-spacing: 0.03em; }
+.dvm__opt:hover { background: rgba(255, 255, 255, 0.08); opacity: 1; }
+.dvm__opt--on, .dvm__opt--on:hover { background: var(--dv-accent-fill); color: var(--dv-ink); font-weight: 800; opacity: 1; }
+/* Sliders: a thick track filled with the accent up to the thumb. */
+.dvm__slide > span { display: flex; justify-content: space-between; gap: 0.5714rem; }
+.dvm__slide b { font-weight: 700; opacity: 0.9; font-family: var(--dv-num); font-variant-numeric: tabular-nums; }
+.dvm__slide input {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 1.8571rem; margin: 0; background: transparent; touch-action: pan-x; cursor: pointer;
+}
+.dvm__slide input::-webkit-slider-runnable-track {
+  height: 0.5714rem; border-radius: 0.2857rem; background: linear-gradient(90deg, var(--dv-accent) var(--v), rgba(255, 255, 255, 0.14) var(--v));
+}
+.dvm__slide input::-moz-range-track { height: 0.5714rem; border-radius: 0.2857rem; background: rgba(255, 255, 255, 0.14); }
+.dvm__slide input::-moz-range-progress { height: 0.5714rem; border-radius: 0.2857rem; background: var(--dv-accent); }
+.dvm__slide input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 1.7143rem; height: 1.7143rem; margin-top: -0.5714rem; border-radius: 50%; background: #fff; border: 0;
+  box-shadow: 0 2px 0.5714rem rgba(0, 0, 0, 0.5), 0 0 0 0.2857rem color-mix(in srgb, var(--dv-accent) 35%, transparent);
+}
+.dvm__slide input::-moz-range-thumb { width: 1.7143rem; height: 1.7143rem; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 2px 0.5714rem rgba(0, 0, 0, 0.5); }
+.dvm__goal { padding: 0.5714rem 0.7857rem 0.6429rem; border-radius: 0.8571rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dv-edge); display: grid; gap: 0.2857rem; }
+.dvm__goal p { font-size: 0.8em; opacity: 0.8; line-height: 1.3; }
+.dvm__goal--done { border-color: color-mix(in srgb, var(--dv-accent) 70%, transparent); background: color-mix(in srgb, var(--dv-accent) 8%, transparent); }
+.dvm__goal--done .dvm__goalhead span { color: var(--dv-accent); font-weight: 700; }
+.dvm__goalhead { display: flex; justify-content: space-between; gap: 0.5714rem; }
+.dvm__goalhead span { font-family: var(--dv-num); font-variant-numeric: tabular-nums; }
+.dvm__place { display: flex; align-items: center; justify-content: space-between; gap: 0.7143rem; padding: 0.7143rem 1rem; border-radius: 1rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dv-edge); }
+.dvm__place div { display: flex; flex-direction: column; min-width: 0; }
+.dvm__place span { font-size: 0.82em; opacity: 0.72; }
+.dvm__empty { opacity: 0.8; text-align: center; padding: 1.2857rem 0.4286rem; }
+.dvm__go { min-height: 3.2857rem; padding: 0 1.7143rem; border-radius: 0.2857rem; border: 0; background: var(--dv-accent-fill); color: var(--dv-ink); font-family: var(--dv-display); font-weight: 800; font-size: 1.1em; letter-spacing: 0.06em; text-transform: uppercase; clip-path: polygon(0.7143rem 0, 100% 0, calc(100% - 0.7143rem) 100%, 0 100%); }
+.dvm__go--plain { background: rgba(255, 236, 210, 0.1); color: var(--dv-text); clip-path: none; border-radius: 0.7143rem; box-shadow: inset 0 0 0 1px var(--dv-edge); }
+.dvm__go--warn { background: var(--dv-rose); color: #fff; }
+.dvm__stats { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3571rem; }
+.dvm__stats div { padding: 0.3571rem 0.6429rem; border-radius: 0.7143rem; background: rgba(255, 255, 255, 0.05); min-width: 0; }
+.dvm__stats dt { font-size: 0.76em; opacity: 0.68; }
+.dvm__stats dd { margin: 0; font-weight: 700; font-family: var(--dv-num); font-variant-numeric: tabular-nums; }
+.dvm__actions, .dvm__confirm { display: grid; gap: 0.5714rem; }
+.dvm__actions { grid-template-columns: 1fr 1fr; align-items: stretch; }
+.dvm__actions .dvm__note { grid-column: 1 / -1; }
+.dvm__new { gap: 0.7143rem; }
+.dvm__seed { display: flex; gap: 0.5714rem; }
+.dvm__seed input {
+  flex: 1; min-width: 0; min-height: 3.1429rem; padding: 0 0.8571rem; border-radius: 0.8571rem; border: 1px solid var(--dv-edge);
+  background: rgba(0, 0, 0, 0.3); color: #fff; font: inherit; font-family: var(--dv-num); user-select: text; -webkit-user-select: text;
+}
+.dvm__chips { display: flex; flex-wrap: wrap; gap: 0.4286rem; }
+.dvm__chip {
+  min-height: 2.7143rem; padding: 0 0.9286rem; border-radius: 71.3571rem; border: 1px solid var(--dv-edge); background: rgba(255, 255, 255, 0.04);
+  opacity: 0.6; text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.5);
+}
+.dvm__chip--on { opacity: 1; text-decoration: none; background: color-mix(in srgb, var(--dv-accent) 22%, transparent); border-color: var(--dv-accent); }
+.dvm__warn { color: #ffb3ab; font-size: 0.86em; }
+.dvm__go:disabled { opacity: 0.45; cursor: default; }
+.dvm__confirm p { font-size: 0.9em; opacity: 0.88; }
+.dvm__lead { margin: 0; font-size: 0.86em; opacity: 0.72; }
+/* The touch layouts, each with a little picture of where its controls sit. */
+.dvm__pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(16.4286rem, 1fr)); gap: 0.5714rem; }
+.dvm__pad {
+  display: grid; grid-template-columns: 5.5714rem 1fr; grid-template-rows: auto 1fr; column-gap: 0.7143rem; row-gap: 2px; align-items: start;
+  padding: 0.5714rem 0.7143rem; border-radius: 1rem; text-align: left;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dv-edge); transition: border-color 0.15s, background-color 0.15s;
+}
+.dvm__pad:hover { background: rgba(255, 255, 255, 0.09); }
+.dvm__pad b { font-size: 0.9em; }
+.dvm__pad span { font-size: 0.74em; line-height: 1.3; opacity: 0.72; }
+.dvm__pad--on, .dvm__pad--on:hover { border-color: var(--dv-accent); background: color-mix(in srgb, var(--dv-accent) 14%, transparent); }
+.dvm__padpic { grid-row: 1 / 3; display: block; width: 5.5714rem; height: auto; align-self: center; opacity: 0.85; }
+.dvm__pad--on .dvm__padpic { color: var(--dv-accent); opacity: 1; }
+
+/* ---- the big map: the whole stage ------------------------------------- */
+/* The map fills the whole screen; its buttons keep the safe room (--ml at the sides, --mt and --mb above and below). */
+.dvmv {
+  position: absolute; inset: var(--dv-bleed); z-index: 5; background: #121626; overflow: hidden;
+  --ml: calc(var(--dv-sx) + 0.8571rem); --mt: calc(var(--dv-safe-t) + 0.8571rem); --mb: calc(var(--dv-safe-b) + 0.8571rem);
+}
+.dvmv__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.dvmv__canvas:active { cursor: grabbing; }
+.dvmv__top {
+  position: absolute; left: var(--ml); right: var(--ml); top: var(--mt); display: flex; align-items: flex-start; justify-content: space-between; gap: 0.7143rem;
+  pointer-events: none;
+}
+.dvmv__top > * { pointer-events: auto; }
+.dvmv__title {
+  display: flex; flex-direction: column; gap: 1px; padding: 0.5714rem 1rem 0.6429rem; border-radius: 1rem; min-width: 0;
+  background: var(--dv-glass); border: 1px solid var(--dv-edge);
+}
+.dvmv__title h2 { font-size: 1.2em; }
+.dvmv__centre { font-size: 0.8em; opacity: 0.78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvmv__tools { display: flex; gap: 0.5714rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.dvmv__tool {
+  min-height: 3.1429rem; padding: 0 1rem 0 0.7857rem; border-radius: 71.3571rem; display: flex; align-items: center; gap: 0.4286rem; font-weight: 700;
+  background: var(--dv-glass); border: 1px solid var(--dv-edge);
+}
+.dvmv__tool svg { width: 1.3571rem; height: 1.3571rem; }
+.dvmv__tool--on { background: var(--dv-accent-fill); color: var(--dv-ink); border-color: transparent; }
+.dvmv__side { position: absolute; right: var(--ml); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 0.5714rem; }
+.dvmv__pinbtn { color: #ff8fa8; }
+.dvmv__scale {
+  position: absolute; left: var(--ml); bottom: var(--mb); display: flex; flex-direction: column; gap: 0.2143rem; font-size: 0.78em; font-weight: 700;
+  font-family: var(--dv-num); text-shadow: 0 1px 0.2143rem #000; pointer-events: none;
+}
+.dvmv__scale i { display: block; height: 0.4286rem; border: 2px solid #fff; border-top: 0; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.dvmv__drawer {
+  --top: calc(var(--mt) + 4rem);
+  position: absolute; left: var(--ml); top: var(--top); max-height: calc(100% - var(--top) - var(--mb)); box-sizing: border-box; width: min(23.5714rem, calc(100% - 2 * var(--ml))); z-index: 1;
+  display: flex; flex-direction: column; gap: 0.5714rem; padding: 1rem; overflow: auto; overscroll-behavior: contain; touch-action: pan-y;
+  border-radius: 1.1429rem; background: var(--dv-glass-2); border: 1px solid var(--dv-edge); box-shadow: 0 1rem 2.8571rem rgba(0, 0, 0, 0.5);
+}
+.dvmv__drawer h3 { margin: 0.2857rem 0 0; font-size: 0.74em; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.66; }
+.dvmv__search {
+  display: flex; align-items: center; gap: 0.5714rem; min-height: 3.1429rem; padding: 0 0.8571rem; border-radius: 0.8571rem;
+  background: rgba(0, 0, 0, 0.32); border: 1px solid var(--dv-edge);
+}
+.dvmv__search svg { width: 1.2857rem; height: 1.2857rem; opacity: 0.7; flex: none; }
+.dvmv__search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--dv-text); font: inherit; outline: none; user-select: text; -webkit-user-select: text; }
+.dvmv__list { display: grid; gap: 0.4286rem; }
+.dvmv__empty { opacity: 0.75; font-size: 0.9em; padding: 0.7143rem 0.2857rem; }
+.dvmv__row { display: flex; align-items: center; gap: 0.4286rem; border-radius: 0.8571rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dv-edge); }
+.dvmv__rowmain { flex: 1; min-width: 0; min-height: 3.7143rem; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 0.4286rem 0.8571rem; border: 0; background: none; text-align: left; }
+.dvmv__rowmain b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dvmv__rowmain span { font-size: 0.8em; opacity: 0.72; }
+.dvmv__go {
+  min-height: 2.8571rem; padding: 0 0.8571rem 0 1rem; margin-right: 0.4286rem; border-radius: 0.7143rem; border: 0; display: flex; align-items: center; gap: 0.2857rem;
+  background: var(--dv-accent); color: var(--dv-ink); font-weight: 800; flex: none;
+}
+.dvmv__go svg { width: 1.2857rem; height: 1.2857rem; }
+.dvmv__switch {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.8571rem; min-height: 3.8571rem; padding: 0.5714rem 0.8571rem; text-align: left;
+  border-radius: 0.8571rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dv-edge);
+}
+.dvmv__switch span { display: flex; flex-direction: column; gap: 1px; }
+.dvmv__switch small { font-size: 0.78em; opacity: 0.68; }
+.dvmv__switch i { position: relative; flex: none; width: 3rem; height: 1.7143rem; border-radius: 0.8571rem; background: rgba(255, 255, 255, 0.2); transition: background-color 0.15s; }
+.dvmv__switch i::after { content: ''; position: absolute; left: 0.2143rem; top: 0.2143rem; width: 1.2857rem; height: 1.2857rem; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.dvmv__switch[aria-checked='true'] i { background: var(--dv-accent); }
+.dvmv__switch[aria-checked='true'] i::after { transform: translateX(1.2857rem); }
+.dvmv__seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.2857rem; padding: 0.2857rem; border-radius: 0.8571rem; background: rgba(0, 0, 0, 0.3); }
+.dvmv__opt { min-height: 2.8571rem; border-radius: 0.5714rem; border: 0; background: none; font-family: var(--dv-display); font-weight: 700; font-size: 1em; letter-spacing: 0.03em; }
+.dvmv__opt--on { background: var(--dv-accent-fill); color: var(--dv-ink); }
+.dvmv__wide { min-height: 3.1429rem; border-radius: 0.8571rem; border: 0; background: rgba(255, 79, 122, 0.2); color: #ffc2d0; font-weight: 700; margin-top: 0.2857rem; }
+.dvmv__legend { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4286rem 0.7143rem; font-size: 0.86em; }
+.dvmv__legend span { display: flex; align-items: center; gap: 0.5714rem; }
+.dvmv__legend i { width: 1.2857rem; height: 1rem; border-radius: 0.2857rem; flex: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+.dvmv__k--high { background: rgb(255, 205, 96); height: 0.4286rem !important; }
+.dvmv__k--super { background: rgb(128, 208, 255); height: 0.5714rem !important; }
+.dvmv__k--road { background: #f0f2f6; height: 0.2857rem !important; }
+.dvmv__k--dirt { background: rgb(196, 168, 128); height: 0.2143rem !important; }
+.dvmv__k--you { background: var(--dv-accent); clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%); height: 1.1429rem !important; width: 1rem !important; box-shadow: none !important; }
+.dvmv__k--garage { background: var(--dv-accent); border-radius: 50% !important; width: 1rem !important; height: 1rem !important; }
+.dvmv__k--pin { background: #ff4f7a; border-radius: 50% 50% 50% 0 !important; transform: rotate(-45deg); width: 0.9286rem !important; height: 0.9286rem !important; }
+.dvmv__help { font-size: 0.82em; opacity: 0.72; margin-top: 0.2857rem; }
+.dvmv__card {
+  position: absolute; left: 50%; bottom: var(--mb); transform: translateX(-50%); width: min(40rem, calc(100% - 2 * var(--ml))); z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.7143rem; flex-wrap: wrap; padding: 0.7143rem 0.7143rem 0.7143rem 1.1429rem;
+  border-radius: 1.1429rem; background: var(--dv-glass-2); border: 1px solid var(--dv-edge); box-shadow: 0 1rem 2.8571rem rgba(0, 0, 0, 0.5);
+}
+.dvmv__cardtext { display: flex; flex-direction: column; min-width: 0; flex: 1 1 12.8571rem; }
+.dvmv__cardtext b { font-size: 1.05em; }
+.dvmv__cardtext span { font-size: 0.82em; opacity: 0.75; }
+.dvmv__cardbtns { display: flex; align-items: center; gap: 0.4286rem; }
+.dvmv__btn {
+  min-height: 3.1429rem; padding: 0 1rem; border-radius: 0.8571rem; border: 0; display: flex; align-items: center; gap: 0.4286rem; font-weight: 800;
+  background: rgba(255, 255, 255, 0.12);
+}
+.dvmv__btn svg { width: 1.2857rem; height: 1.2857rem; }
+.dvmv__btn--pin { background: var(--dv-rose); color: #fff; }
+@container (max-width: 40rem) {
+  .dvmv__tool span { display: none; }
+  .dvmv__tool { padding: 0; width: 3.1429rem; justify-content: center; }
+  .dvmv__drawer { --top: calc(var(--mt) + 3.8rem); }
+}
+@container (max-height: 30rem) {
+  .dvmv__drawer { --top: calc(var(--mt) + 3.6rem); width: min(21.4286rem, 46cqw); }
+  .dvmv__card { left: auto; right: calc(var(--ml) + 3.8rem); transform: none; width: min(31.4286rem, calc(100% - 2 * var(--ml) - 4.5rem)); bottom: calc(var(--mb) - 0.3rem); padding: 0.4286rem 0.4286rem 0.4286rem 0.8571rem; }
+}
+
+/* ---- wider stages ------------------------------------------------------ */
+@container (min-width: 50rem) {
+  .dvh__map { width: 10.5714rem; height: 10.5714rem; }
+  .dvh__tl { left: 1.1429rem; top: 1.1429rem; }
+  .dvh__btns { right: 1.1429rem; top: 1.1429rem; }
+  .dvh__speed { width: 10.7143rem; height: 10.7143rem; font-size: 1.08em; }
+}
+
+/* ---- narrow stages: the garage becomes a sheet along the bottom ------- */
+@container (max-width: 50rem) {
+  .dvg { left: 0.5714rem; right: 0.5714rem; top: auto; bottom: 0.8571rem; width: auto; max-height: 56%; padding: 0.8571rem; gap: 0.5714rem; }
+  .dvg__blurb { display: none; }
+  .dvh__speed { right: auto; left: 50%; transform: translateX(-50%); }
+  .dv--touch .dvh__speed { bottom: 14rem; width: 7.4286rem; height: 7.4286rem; font-size: 0.82em; }
+  .dv--touch .dvh__prompt { bottom: max(22.2857rem, calc(var(--pad-top, 0px) + 1rem)); }
+  .dv--touch .dvh__hint { bottom: max(26.4286rem, calc(var(--pad-top, 0px) + 5rem)); }
+  .dvh__where { max-width: 50cqw; }
+}
+
+/* ---- very little height (a phone on its side) ------------------------- */
+@container (max-height: 27.1429rem) {
+  .dvh__map { width: 5.1429rem; height: 5.1429rem; }
+  .dvh__btns { flex-direction: row; }
+  .dvh__speed { width: 6.8571rem; height: 6.8571rem; font-size: 0.78em; }
+  .dvt__steer { height: 70px; }
+  .dvt__pedal--brake { height: 76px; }
+  .dvt__pedal--gas { height: 88px; }
+  .dvt__wheelzone { width: 132px; height: 132px; }
+  .dvt__arrow { width: 76px; height: 76px; }
+  .dv--touch .dvh__speed { bottom: 0.7143rem; }
+  .dv--touch .dvh__prompt { bottom: max(8.2857rem, calc(var(--pad-top, 0px) + 0.8571rem)); }
+  .dvh__hint { bottom: 8.2857rem; }
+  .dv--touch .dvh__hint { bottom: max(12rem, calc(var(--pad-top, 0px) + 4.5714rem)); }
+  .dvg { top: 0.5714rem; bottom: 0.5714rem; left: 0.5714rem; right: auto; width: min(23.5714rem, 52cqw); max-height: none; }
+}
+
+/* In the driver's seat the dials sit low behind the wheel, so the HUD keeps its speedometer. */
+
+/* ---- the title screen ------------------------------------------------- */
+/* The world turns behind. The emblem and wordmark sit on the left over a dusk shade; the ways on are on the right. */
+.dvhome {
+  position: absolute; inset: var(--dv-bleed); z-index: 6; box-sizing: border-box; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(30.7143rem, 48cqw)); align-items: center; gap: 4cqw;
+  padding: calc(var(--dv-safe-t) + max(1rem, 4cqh)) calc(var(--dv-sx) + max(1.1429rem, 4cqw)) calc(var(--dv-safe-b) + max(1rem, 4cqh));
+  background:
+    linear-gradient(90deg, rgba(9, 11, 24, 0.78), rgba(9, 11, 24, 0.35) 45%, transparent 70%),
+    linear-gradient(0deg, rgba(9, 11, 24, 0.7), transparent 34%);
+  animation: dv-in 0.3s ease-out;
+}
+.dvhome__brand { display: flex; flex-direction: column; align-items: flex-start; gap: clamp(0.5714rem, 2.4cqh, 1.2857rem); min-width: 0; }
+.dvhome__emblem {
+  display: block; width: clamp(4.2857rem, 19cqh, 9.4286rem); height: auto; border-radius: 22%;
+  box-shadow: 0 0.7143rem 2.1429rem rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 236, 210, 0.16);
+}
+.dvhome__word { display: block; width: min(100%, 37.1429rem, 110cqh); height: auto; filter: drop-shadow(0 0.2857rem 0.8571rem rgba(0, 0, 0, 0.6)); }
+.dvhome__tag {
+  display: flex; align-items: center; gap: 0.7143rem; max-width: 34em; font-size: 1.05em; color: var(--dv-text); opacity: 0.9;
+  text-shadow: 0 1px 0.2857rem rgba(0, 0, 0, 0.8);
+}
+.dvhome__tag::before { content: ''; flex: none; width: 1.5714rem; height: 0.2143rem; border-radius: 2px; background: var(--dv-accent); }
+.dvhome__menu { display: flex; flex-direction: column; gap: 0.7143rem; min-width: 0; }
+/* Drive: the one big amber button, leaning like the wordmark. */
+.dvhome__drive {
+  min-height: 5.2857rem; padding: 0.7143rem 2.1429rem; border: 0; border-radius: 0.4286rem; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px;
+  background: var(--dv-accent-fill); color: var(--dv-ink); text-align: left;
+  clip-path: polygon(1.2857rem 0, 100% 0, calc(100% - 1.2857rem) 100%, 0 100%);
+  transition: transform 0.1s, filter 0.15s;
+}
+.dvhome__drive:hover { filter: brightness(1.06); }
+.dvhome__drive:active { transform: scale(0.98); }
+.dvhome__drivelabel { display: flex; align-items: center; gap: 0.7143rem; font-family: var(--dv-display); font-weight: 800; font-size: 1.85em; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; }
+.dvhome__drivelabel svg { width: 0.8em; height: 0.8em; }
+.dvhome__drive small { font-size: 0.84em; font-weight: 600; opacity: 0.78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dvhome__row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5714rem; }
+.dvhome__btn {
+  min-height: 3.7143rem; padding: 0.4286rem 0.7143rem; border-radius: 0.8571rem; display: flex; align-items: center; justify-content: center; gap: 0.5714rem;
+  border: 1px solid var(--dv-edge); color: var(--dv-text); background: var(--dv-glass-2);
+  font-family: var(--dv-display); font-weight: 700; font-size: 1.08em; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap;
+  transition: transform 0.1s, border-color 0.15s, background-color 0.15s;
+}
+.dvhome__btn svg { width: 1.2857rem; height: 1.2857rem; flex: none; color: var(--dv-accent); }
+.dvhome__btn:hover { border-color: color-mix(in srgb, var(--dv-accent) 70%, transparent); }
+.dvhome__btn:active { transform: scale(0.97); }
+.dvhome__btn:disabled { opacity: 0.45; cursor: default; }
+.dvhome__btn--go { background: var(--dv-accent-fill); color: var(--dv-ink); border-color: transparent; font-weight: 800; }
+.dvhome__btn--go:disabled { opacity: 0.4; }
+.dvhome__car {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.8571rem; padding: 0.7143rem 1rem; border-radius: 0.8571rem;
+  background: var(--dv-glass); border: 1px solid var(--dv-edge); border-left: 0.2143rem solid var(--dv-accent);
+}
+.dvhome__car > div { display: grid; gap: 1px; min-width: 0; }
+.dvhome__car small { font-family: var(--dv-display); font-weight: 600; font-size: 0.78em; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dv-accent); }
+.dvhome__car b { font-family: var(--dv-display); font-weight: 800; font-size: 1.25em; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvhome__car span { font-size: 0.8em; opacity: 0.72; }
+.dvhome__car dl { display: flex; gap: 1rem; margin: 0; }
+.dvhome__car dl div { display: grid; text-align: right; }
+.dvhome__car dt { font-size: 0.7em; opacity: 0.65; text-transform: uppercase; letter-spacing: 0.08em; }
+.dvhome__car dd { margin: 0; font-family: var(--dv-num); font-weight: 800; font-size: 1.12em; white-space: nowrap; }
+.dvhome__quick { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5714rem; padding: 0.5714rem 0.7143rem; border-radius: 0.8571rem; background: var(--dv-glass); border: 1px solid var(--dv-edge); }
+.dvhome__quick .dvhome__field > span { font-family: var(--dv-display); font-weight: 600; font-size: 0.76em; text-transform: uppercase; letter-spacing: 0.1em; opacity: 0.7; }
+.dvhome__quick .dvhome__opt { min-height: 2.4286rem; font-size: 0.9em; padding: 0 2px; }
+.dvhome__quick .dvhome__seg { padding: 0.2143rem; gap: 2px; }
+.dvhome__corner {
+  position: absolute; right: calc(var(--dv-sx) + max(1.1429rem, 4cqw)); bottom: calc(var(--dv-safe-b) + 0.5714rem); font-family: var(--dv-display); font-weight: 600; font-size: 0.8em;
+  letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.6; text-shadow: 0 1px 0.2143rem #000;
+}
+
+/* In a browser: full screen, top right. */
+.dvhome__fs {
+  position: absolute; top: calc(var(--dv-safe-t) + 0.7143rem); right: calc(var(--dv-sx) + 0.8571rem); z-index: 1;
+  display: flex; align-items: center; gap: 0.4286rem; min-height: 2.4286rem; padding: 0 0.8571rem 0 0.6429rem; border-radius: 71.3571rem;
+  border: 1px solid var(--dv-edge); background: var(--dv-glass); font-family: var(--dv-display); font-weight: 700; font-size: 0.86em;
+  letter-spacing: 0.06em; text-transform: uppercase;
+}
+.dvhome__fs svg { width: 1.1429rem; height: 1.1429rem; color: var(--dv-accent); }
+
+/* The new-world page: a full page of its own over the turning world. The title row carries Make this world; below,
+   the settings, the landscapes and a live map side by side, so on a phone on its side it all fits on one screen. */
+.dvhome--create {
+  display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 0.7143rem;
+  padding: calc(var(--dv-safe-t) + 0.7857rem) calc(var(--dv-sx) + 1rem) calc(var(--dv-safe-b) + 0.8571rem);
+  overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; background: rgba(10, 13, 26, 0.95);
+}
+.dvhome__head { display: flex; align-items: center; gap: 0.7143rem; flex: none; }
+.dvhome__headtext { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.dvhome__headtext .dvhome__note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvhome__back { flex: none; width: 2.7143rem; height: 2.7143rem; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--dv-edge); background: var(--dv-glass); }
+.dvhome__grid {
+  flex: 1 1 auto; min-height: 0; display: grid; gap: 0.7143rem; align-items: start;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) min(34cqw, calc(100cqh - 7.4rem));
+}
+.dvhome__card {
+  padding: 0.7143rem 0.8571rem 0.7857rem; border-radius: 1rem; background: rgba(255, 236, 210, 0.035); border: 1px solid rgba(255, 236, 210, 0.08);
+  display: flex; flex-direction: column; gap: 0.5714rem; min-width: 0;
+}
+.dvhome__card h3 {
+  margin: 0; display: flex; align-items: center; gap: 0.5714rem; font-family: var(--dv-display); font-size: 0.95em; font-weight: 800;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--dv-accent);
+}
+.dvhome__card h3::before { content: ''; flex: none; width: 1.1429rem; height: 0.2143rem; border-radius: 2px; background: currentColor; }
+.dvhome__field { display: grid; gap: 0.2857rem; }
+.dvhome__field > span { font-size: 0.84em; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvhome__field > span small { font-size: 0.92em; opacity: 0.72; }
+.dvhome__map { margin: 0; display: grid; gap: 0.3571rem; min-width: 0; }
+.dvhome__map .dvhome__note { text-align: center; }
+.dvhome__seg { display: flex; gap: 0.2143rem; padding: 0.2143rem; border-radius: 0.8571rem; background: rgba(0, 0, 0, 0.3); }
+.dvhome__opt {
+  flex: 1; min-height: 2.4286rem; padding: 0 0.2857rem; border: 0; border-radius: 0.5714rem; background: none; white-space: nowrap;
+  font-family: var(--dv-display); font-weight: 600; font-size: 1em; letter-spacing: 0.03em; opacity: 0.85;
+}
+.dvhome__opt--on { background: var(--dv-accent-fill); color: var(--dv-ink); font-weight: 800; opacity: 1; }
+.dvhome__seed { display: flex; gap: 0.5714rem; }
+.dvhome__seed input {
+  flex: 1; min-width: 0; min-height: 2.5714rem; padding: 0 0.8571rem; border-radius: 0.7143rem; border: 1px solid var(--dv-edge);
+  background: rgba(0, 0, 0, 0.35); color: var(--dv-text); font: inherit; font-family: var(--dv-num); font-size: 1.1em; letter-spacing: 0.04em;
+  user-select: text; -webkit-user-select: text;
+}
+.dvhome__seed input:focus { outline: 2px solid var(--dv-accent); outline-offset: 1px; }
+.dvhome__small {
+  min-height: 2.5714rem; padding: 0 1rem; border-radius: 0.7143rem; border: 0; background: rgba(255, 236, 210, 0.1);
+  font-family: var(--dv-display); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+}
+.dvhome__chips { display: flex; flex-wrap: wrap; gap: 0.4286rem; }
+.dvhome__chip {
+  min-height: 2.2857rem; padding: 0 0.7143rem 0 0.5rem; border-radius: 71.3571rem; display: flex; align-items: center; gap: 0.4286rem; font-size: 0.92em;
+  border: 1px solid var(--dv-edge); background: rgba(255, 255, 255, 0.04); opacity: 0.55; text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.45);
+}
+.dvhome__chip i { width: 1.1429rem; height: 1.1429rem; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.dvhome__chip--on { opacity: 1; text-decoration: none; background: color-mix(in srgb, var(--dv-accent) 16%, transparent); border-color: var(--dv-accent); }
+.dvhome__preview { width: 100%; aspect-ratio: 1; border-radius: 0.8571rem; display: block; background: #121626; border: 1px solid rgba(255, 236, 210, 0.1); }
+.dvhome__note { font-size: 0.84em; opacity: 0.72; }
+.dvhome__warn { color: #ffc2cf; font-size: 0.88em; }
+.dvhome__actions { display: flex; gap: 0.5714rem; flex: none; }
+.dvhome__actions .dvhome__btn { min-height: 2.8571rem; padding: 0 1.1429rem; }
+.dvhome__actions .dvhome__btn--go svg { color: currentColor; }
+
+/* Upright phones and narrow windows: everything in one column, the logo above. */
+@container (max-width: 50rem) {
+  .dvhome {
+    grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: 4cqh;
+    background: linear-gradient(180deg, rgba(9, 11, 24, 0.72), rgba(9, 11, 24, 0.3) 40%, rgba(9, 11, 24, 0.75));
+  }
+  .dvhome__brand { align-items: center; text-align: center; }
+  .dvhome__emblem { width: clamp(4.5714rem, 13cqh, 8.5714rem); }
+  .dvhome__word { width: min(100%, 31.4286rem); }
+  .dvhome__menu { width: min(31.4286rem, 100%); }
+  .dvhome__corner { right: 50%; transform: translateX(50%); white-space: nowrap; }
+  .dvhome__grid { grid-template-columns: minmax(0, 1fr); flex: none; }
+  .dvhome__map { width: min(100%, 26rem); justify-self: center; }
+  .dvhome__head { flex-wrap: wrap; }
+  .dvhome__actions { flex: 1 1 100%; }
+  .dvhome__actions .dvhome__btn { flex: 1; }
+}
+@container (max-width: 30rem) {
+  .dvhome__quick { grid-template-columns: minmax(0, 1fr); }
+  .dvhome__btn { flex-direction: column; gap: 2px; font-size: 0.95em; }
+}
+/* A phone on its side: the car card goes, then the quick settings. */
+@container (max-height: 34.2857rem) {
+  .dvhome__car { display: none; }
+  .dvhome__drive { min-height: 4.4286rem; }
+  .dvhome__drivelabel { font-size: 1.6em; }
+  .dvhome__btn { min-height: 3.2857rem; }
+  .dvhome__menu { gap: 0.5714rem; }
+}
+@container (max-height: 23.5714rem) {
+  .dvhome__quick, .dvhome__tag { display: none; }
+}
+.dvm__note { font-size: 0.85em; opacity: 0.78; margin-top: -2px; line-height: 1.45; }
+/* The key guide: the keys on the left as keycaps, what they do on the right. */
+.dvm__keys { margin: 0; display: grid; gap: 0.2857rem; }
+.dvm__keys div { display: grid; grid-template-columns: minmax(7.5rem, 42%) 1fr; align-items: center; gap: 0.5714rem; min-height: 1.8571rem; }
+.dvm__keys dt { display: flex; flex-wrap: wrap; gap: 0.2857rem; }
+.dvm__keys dd { margin: 0; font-size: 0.9em; opacity: 0.88; }
+.dvm__keys kbd {
+  font: inherit; font-family: var(--dv-display); font-weight: 700; font-size: 0.86em; letter-spacing: 0.04em; padding: 0.0714rem 0.4286rem; border-radius: 0.3571rem;
+  background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.12); white-space: nowrap;
+}
+/* The settings switches. */
+.dvm__switch {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.8571rem; min-height: 3.1429rem; padding: 0.4286rem 0.8571rem; text-align: left;
+  border-radius: 0.8571rem; background: rgba(255, 236, 210, 0.04); border: 1px solid var(--dv-edge);
+}
+.dvm__switch span { display: flex; flex-direction: column; gap: 1px; }
+.dvm__switch small { font-size: 0.82em; opacity: 0.66; }
+.dvm__switch i { position: relative; flex: none; width: 3.2857rem; height: 1.8571rem; border-radius: 0.9286rem; background: rgba(255, 255, 255, 0.18); transition: background-color 0.15s; }
+.dvm__switch i::after { content: ''; position: absolute; left: 0.2143rem; top: 0.2143rem; width: 1.4286rem; height: 1.4286rem; border-radius: 50%; background: #fff; transition: transform 0.15s; box-shadow: 0 1px 0.2857rem rgba(0, 0, 0, 0.4); }
+.dvm__switch[aria-checked='true'] i { background: var(--dv-accent); }
+.dvm__switch[aria-checked='true'] i::after { transform: translateX(1.4286rem); }
+.dvm__credits { margin: 0.4em 0 0; padding-left: 1.1em; font-size: 0.85em; opacity: 0.85; line-height: 1.6; }
+.dvm__credits a, .dvm__note a { color: inherit; }
