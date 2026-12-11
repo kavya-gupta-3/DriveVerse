@@ -14,6 +14,7 @@
  * screen. ../app/platform.ts is everything the game asks of the device.
  */
 import { useEffect, useRef, useState } from 'react'
+import { adBreak, adOnScreen } from '../app/ads'
 import { haptics, loadSave, onActiveChange, settingsStore, useBack, useSettings, writeSave } from '../app/platform'
 
 import './styles.css'
@@ -114,6 +115,8 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
   if (!tiltRef.current) tiltRef.current = new Tilt()
   /** The waypoint set on the big map. */
   const pinRef = useRef<MapPoint | null>(null)
+  /** The car the player had when the garage opened: driving off in another one is a break for an ad. */
+  const garageFrom = useRef(-1)
   const [pin, setPinState] = useState<MapPoint | null>(null)
   /** Why tilt steering could not start, for the menu (a toast would sit behind it). */
   const [tiltNote, setTiltNote] = useState('')
@@ -290,6 +293,7 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
     if (!sim || !sim.pad) return
     sim.enterGarage(sim.pad)
     camRef.current?.snap()
+    garageFrom.current = sim.carType
     setGarage({ type: sim.carType, paint: sim.carPaint, place: sim.pad.name })
     setPanel('garage')
     audioRef.current?.ui('click')
@@ -470,7 +474,8 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
       } else {
         perf.current.grace = 6
         // Back in front while driving: the menu is up as a pause, so nothing happens before the player is ready.
-        if (simRef.current && loaded.current && !homeRef.current && panelRef.current === null) setPanel('menu')
+        // Not after an ad: the player chose the break (a new world, a new car) and carries straight on.
+        if (simRef.current && loaded.current && !homeRef.current && panelRef.current === null && !adOnScreen()) setPanel('menu')
         audio.setSilenced(false)
       }
     })
@@ -926,6 +931,7 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
     showTitle(false)
     if (!sim.started) {
       sim.enterHomeGarage()
+      garageFrom.current = sim.carType
       setGarage({ type: sim.carType, paint: sim.carPaint, place: sim.pad?.name ?? '' })
       setPanel('garage')
     } else {
@@ -942,12 +948,15 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
 
   function drive(): void {
     if (!sim) return
+    const changed = sim.carType !== garageFrom.current
     sim.leaveGarage()
     camRef.current?.snap()
     setPanel(null)
     save()
     audioRef.current?.ui('go')
     haptics.success()
+    // A break in play: driving off in a different car (Android app only).
+    if (changed) adBreak()
   }
 
   function setPin(p: MapPoint | null): void {
@@ -1072,6 +1081,8 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
                 onNewWorld={(seed, world) => {
                   newWorld(seed, world)
                   leaveHome()
+                  // A break in play while the new world loads (Android app only).
+                  adBreak()
                 }}
                 onSettings={() => setPanel('menu', 'settings')}
                 onCredits={() => setPanel('menu', 'credits')}

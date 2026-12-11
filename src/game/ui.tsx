@@ -8,6 +8,7 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 
+import { openAdPrivacy, useAdPrivacyNeeded } from '../app/ads'
 import { canFullscreen, isNative, setFullscreen, useFullscreen, type Settings } from '../app/platform'
 import type { WorldSettings } from './engine/consts'
 import { TRAFFIC_SPEEDS } from './engine/save'
@@ -678,9 +679,17 @@ function About() {
         Driveverse {__APP_VERSION__}.{' '}
         {isNative ? 'Everything is built into the app: it plays without an internet connection.' : 'Playing in your browser: the game loads from the web, then runs on this device.'}
       </p>
+      {isNative && (
+        <p className="dvm__note">
+          Ads: now and then a full-screen ad from Google AdMob, after you make a new world or drive off in a different
+          car. Google may use your device's advertising ID and approximate location (from its internet address) to
+          choose and measure ads; in Europe and the UK it asks you first.
+        </p>
+      )}
       <p className="dvm__note">
-        Privacy: Driveverse collects no personal data and sends nothing anywhere. Your car, your world and your
-        settings are stored only on this device{isNative ? " (and in your phone's own backup, if you use one)" : ', in this browser'}.
+        Privacy: Driveverse itself collects no personal data. Your car, your world and your settings are stored only
+        on this device{isNative ? " (and in your phone's own backup, if you use one)" : ', in this browser'}. Privacy policy:
+        driveverse-tau.vercel.app/privacy.html
       </p>
     </Section>
   )
@@ -769,6 +778,7 @@ const TAB_ICON: Record<MenuTab, string> = { world: I_GLOBE, car: I_CAR, controls
 
 export function Menu(p: MenuProps) {
   const [tab, setTab] = useState<MenuTab>(p.start ?? 'world')
+  const adPrivacy = useAdPrivacyNeeded()
   const o = p.options
   const st = p.settings
   const mph = o.units === 'mph'
@@ -915,6 +925,7 @@ export function Menu(p: MenuProps) {
             <div className="dvm__actions">
               <button type="button" className="dvm__go" onClick={p.onTitle}>Title screen</button>
               <button type="button" className="dvm__go dvm__go--plain" onClick={p.onHome}>First garage</button>
+              {adPrivacy && <button type="button" className="dvm__go dvm__go--plain" onClick={() => void openAdPrivacy()}>Ad privacy choices</button>}
               <p className="dvm__note">To make a new world, go to the title screen: New world.</p>
             </div>
           </>

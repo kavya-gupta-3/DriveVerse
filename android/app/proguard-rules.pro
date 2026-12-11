@@ -19,3 +19,9 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# The AdMob SDK brings in WorkManager 2.7 and Room 2.2. Their own shrinking rules are older than R8's full mode
+# and keep these classes without their constructors, which both libraries call by reflection: without these
+# lines the app crashes on start ("Failed to create an instance of androidx.work.impl.WorkDatabase").
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class * extends androidx.work.InputMerger { <init>(); }

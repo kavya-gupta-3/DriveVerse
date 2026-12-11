@@ -4,4 +4,6 @@
     <string name="title_activity_main">Driveverse</string>
     <string name="package_name">com.driveverse.game</string>
     <string name="custom_url_scheme">com.driveverse.game</string>
+    <!-- AdMob app ID (Driveverse in the AdMob account). Google's test app ID is ca-app-pub-3940256099942544~3347511713. -->
+    <string name="admob_app_id" translatable="false">ca-app-pub-6963567152953402~8700643637</string>
 </resources>

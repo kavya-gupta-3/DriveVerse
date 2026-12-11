@@ -13,3 +13,6 @@ dist/
 *.keystore
 keystore.properties
 android/app/release/
+
+# Kotlin build cache
+android/.kotlin/

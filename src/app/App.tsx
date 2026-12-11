@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react
 
 import emblem from '../../branding/emblem.svg'
 import wordmark from '../../branding/wordmark.svg'
+import { startAds } from './ads'
 import { canFullscreen, inBrowser, setFullscreen, useSettings, wireBack } from './platform'
 
 // The 3D engine is the big part of the app: the loading screen is up while it is read in.
@@ -73,6 +74,11 @@ export function App() {
   const [bootGone, setBootGone] = useState(false)
 
   useEffect(() => wireBack(), [])
+
+  // Ads (Android only) start once the game is on screen, so a consent form never covers the loading screen.
+  useEffect(() => {
+    if (ready) void startAds()
+  }, [ready])
 
   // The loading screen fades, then leaves the page.
   useEffect(() => {
