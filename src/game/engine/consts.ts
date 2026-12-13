@@ -135,7 +135,7 @@ export interface NodeInfo {
  * seed and settings always give the same world.
  */
 export interface WorldSettings {
-  /** Width of every road, times the old usual: 0.85 (Normal), 1 (Wide), 1.25 (Very wide) or 1.6 (Extra wide); 1.5 in older worlds. */
+  /** Width of every road, times the old usual: 1 (Normal), 1.25 (Wide), 1.6 (Very wide) or 2 (Extra wide); 0.85 or 1.5 in older worlds. */
   roads: number
   /** Landscapes left out (ids from LANDSCAPES). */
   off: string[]
@@ -149,10 +149,10 @@ export interface WorldSettings {
   superHw: number
 }
 
-export const DEFAULT_WORLD: WorldSettings = { roads: 0.85, off: [], towns: 1, hills: 1, size: 1, superHw: 1 }
+export const DEFAULT_WORLD: WorldSettings = { roads: 1, off: [], towns: 1, hills: 1, size: 1, superHw: 1 }
 
 /** The road widths a new world offers, narrowest first. */
-export const ROAD_WIDTHS: [number, string][] = [[0.85, 'Normal'], [1, 'Wide'], [1.25, 'Very wide'], [1.6, 'Extra wide']]
+export const ROAD_WIDTHS: [number, string][] = [[1, 'Normal'], [1.25, 'Wide'], [1.6, 'Very wide'], [2, 'Extra wide']]
 
 /** Every landscape a world can be made with or without, in the order the menu lists them. */
 export const LANDSCAPES: { id: string; name: string; climate: boolean }[] = [
@@ -180,7 +180,7 @@ export function cleanWorld(raw: unknown): WorldSettings {
   const climates = LANDSCAPES.filter((l) => l.climate && !off.includes(l.id))
   return {
     // A save that does not say was made at 1, the usual width before there was a choice.
-    roads: pick(r.roads, [0.85, 1, 1.25, 1.5, 1.6], 1),
+    roads: pick(r.roads, [0.85, 1, 1.25, 1.5, 1.6, 2], 1),
     off: climates.length > 0 ? off : off.filter((id) => id !== 'plains'),
     towns: pick(r.towns, [0, 1, 2], 1),
     hills: pick(r.hills, [0, 1, 2], 1),

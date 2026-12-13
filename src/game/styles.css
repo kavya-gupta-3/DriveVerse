@@ -259,7 +259,7 @@
 
 /* ---- garage ----------------------------------------------------------- */
 .dvg {
-  position: absolute; left: 0.8571rem; top: 0.8571rem; bottom: 0.8571rem; width: min(25rem, 42cqw); z-index: 3;
+  position: absolute; left: 0.8571rem; top: 0.8571rem; max-height: calc(100% - 1.7143rem); width: min(25rem, 42cqw); z-index: 3;
   display: flex; flex-direction: column; gap: 0.5714rem; padding: 0.8571rem 0.9286rem 0.9286rem;
   border-radius: 1.2857rem; background: linear-gradient(180deg, rgba(21, 25, 46, 0.96), rgba(10, 13, 26, 0.97));
   border: 1px solid var(--dv-edge); border-top: 0.2143rem solid var(--dv-accent); box-shadow: 0 1.2857rem 3.5714rem rgba(0, 0, 0, 0.5);
@@ -305,7 +305,8 @@
 @container (min-height: 42rem) {
   .dvg__blurb, .dvg__driven { display: block; }
 }
-.dvg__strip { display: flex; gap: 0.4286rem; overflow-x: auto; padding: 2px 2px 0.4286rem; touch-action: pan-x; scrollbar-width: thin; flex: none; scroll-snap-type: x proximity; }
+.dvg__strip { display: flex; gap: 0.4286rem; overflow-x: auto; padding: 2px; touch-action: pan-x; scrollbar-width: none; flex: none; scroll-snap-type: x proximity; }
+.dvg__strip::-webkit-scrollbar { display: none; }
 .dvg__card {
   flex: none; width: 7.8571rem; padding: 0.4286rem 0.5714rem 0.5rem; border-radius: 0.8571rem; border: 1px solid var(--dv-edge); background: rgba(255, 255, 255, 0.05);
   display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; scroll-snap-align: center;
@@ -367,51 +368,116 @@
   border: 1px solid var(--dv-edge); box-shadow: 0 1.7143rem 4.2857rem rgba(0, 0, 0, 0.55);
 }
 .dvp__card::before {
-  content: ''; position: absolute; left: 1.5714rem; right: 1.5714rem; top: -1px; height: 0.2143rem; border-radius: 0 0 0.2143rem 0.2143rem; background: var(--dv-sunset); pointer-events: none;
+  content: ''; position: absolute; left: 1.5714rem; right: 1.5714rem; top: -1px; height: 0.2143rem; border-radius: 0 0 0.2143rem 0.2143rem; background: var(--dv-sunset); pointer-events: none; z-index: 1;
 }
-/* As tall as its tab needs (never less than a steady minimum, so switching tabs does not make it jump about). */
-.dvp__card--wide { width: min(64.2857rem, 100%); min-height: min(100%, 32rem); }
 .dvp__card--note { text-align: center; gap: 0.5714rem; padding: 1.8571rem 1.5714rem; }
-/* The title, the menu's tabs and Close share one row; on a narrow screen the tabs take a row of their own below. */
-.dvp__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5714rem; }
-.dvp__top h2 { flex: none; }
-.dvp__close { margin-left: auto; width: 2.5714rem; height: 2.5714rem; }
-.dvm__tabs { display: flex; gap: 2px; padding: 0.2143rem; flex: 0 1 auto; min-width: 0; overflow-x: auto; touch-action: pan-x; border-radius: 0.8571rem; background: rgba(0, 0, 0, 0.3); scrollbar-width: none; }
-.dvm__tabs::-webkit-scrollbar { display: none; }
+
+/* ---- the menu: the tabs down the left, the chosen tab beside them -------- */
+/* One size for every tab, so switching never makes it jump. A tab's boxes stretch to fill it, so there is no hole
+   under them; only a tab with more than fits (the credits) scrolls. */
+.dvm {
+  width: min(64rem, 100%); height: min(35.5rem, 100%); padding: 0; gap: 0; overflow: hidden;
+  display: grid; grid-template-columns: 11.4286rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+}
+.dvm__nav {
+  display: flex; flex-direction: column; gap: 0.2143rem; min-height: 0; padding: 0.9286rem 0.5714rem; overflow-y: auto; scrollbar-width: none;
+  background: rgba(0, 0, 0, 0.24); border-right: 1px solid rgba(255, 236, 210, 0.08); border-radius: 1.2857rem 0 0 1.2857rem;
+}
+.dvm__nav::-webkit-scrollbar { display: none; }
+.dv h2.dvm__brand { padding: 0.1429rem 0.6429rem 0.6429rem; font-size: 1.5em; }
 .dvm__tab {
-  position: relative; flex: 1 0 auto; min-height: 2.5714rem; padding: 0 0.6429rem 0.1429rem; border-radius: 0.6429rem; border: 0; background: transparent;
-  display: flex; align-items: center; justify-content: center; gap: 0.3571rem; white-space: nowrap; opacity: 0.72;
-  font-family: var(--dv-display); font-weight: 600; font-size: 0.86em; letter-spacing: 0.05em; text-transform: uppercase;
+  position: relative; flex: none; display: flex; align-items: center; gap: 0.6429rem; min-height: 2.8571rem; padding: 0 0.7143rem;
+  border: 0; border-radius: 0.7143rem; background: transparent; text-align: left; white-space: nowrap; opacity: 0.74;
+  font-family: var(--dv-display); font-weight: 600; font-size: 0.95em; letter-spacing: 0.05em; text-transform: uppercase;
+  transition: background-color 0.15s, opacity 0.15s;
 }
-.dvm__tab svg { width: 1.0714rem; height: 1.0714rem; flex: none; }
-/* Narrow: icon over a short label, so all the tabs fit across without a hidden scroll. */
-@container (max-width: 50rem) {
-  .dvp__top { flex-wrap: wrap; }
-  .dvp__top .dvm__tabs { order: 3; flex: 1 1 100%; }
-  .dvm__tab { flex-direction: column; gap: 2px; min-height: 3.2rem; padding: 0.2857rem 0.5rem 0.5rem; }
+.dvm__tab svg { width: 1.2143rem; height: 1.2143rem; flex: none; }
+.dvm__tab small { margin-left: auto; font-family: var(--dv-num); font-size: 0.9em; letter-spacing: 0; opacity: 0.75; }
+.dvm__tab:hover { opacity: 1; background: rgba(255, 255, 255, 0.06); }
+.dvm__tab--on, .dvm__tab--on:hover { opacity: 1; color: var(--dv-accent); background: rgba(255, 181, 71, 0.13); }
+.dvm__tab--on::before { content: ''; position: absolute; left: 0; top: 24%; bottom: 24%; width: 0.2143rem; border-radius: 2px; background: var(--dv-accent); }
+.dvm__main { display: flex; flex-direction: column; gap: 0.6429rem; min-width: 0; min-height: 0; padding: 0.8571rem 0.9286rem 0.9286rem; }
+.dvm__head { display: flex; align-items: center; gap: 0.7143rem; flex: none; }
+.dvm__head > div { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.dv .dvm__head h2 { font-size: 1.4em; }
+.dvm__head p { font-size: 0.84em; opacity: 0.68; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvm__close { width: 2.5714rem; height: 2.5714rem; }
+.dvm__reset {
+  flex: none; min-height: 2.2857rem; padding: 0 0.8571rem; border-radius: 99px; border: 1px solid var(--dv-edge); background: rgba(255, 236, 210, 0.08);
+  font-family: var(--dv-display); font-weight: 700; font-size: 0.86em; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap;
 }
-.dvm__tab:hover { opacity: 1; }
-.dvm__tab--on { background: rgba(255, 181, 71, 0.13); color: var(--dv-accent); opacity: 1; }
-.dvm__tab--on::after { content: ''; position: absolute; left: 24%; right: 24%; bottom: 0.2143rem; height: 0.2143rem; border-radius: 2px; background: var(--dv-accent); }
-.dvm__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; padding-right: 0.2857rem; }
+.dvm__reset:hover { background: rgba(255, 236, 210, 0.14); }
+.dvm__body {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0.5714rem;
+  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+}
 .dvm__body > * { flex: none; }
-/* A tab's sections: one column, or two balanced columns on a wide screen (.dvm__span runs across both). */
-.dvm__flow { display: flex; flex-direction: column; gap: 0.5714rem; }
-@container (min-width: 50rem) {
-  .dvm__flow { display: block; columns: 2; column-gap: 0.5714rem; margin-bottom: -0.5714rem; }
-  .dvm__flow > * { break-inside: avoid; margin-bottom: 0.5714rem; }
-  .dvm__flow > .dvm__span { column-span: all; }
-  .dvm__flow > button.dvm__span { display: block; width: 100%; }
-  /* Lists of small cards (goals, places) take three columns. */
-  .dvm__flow--list { columns: 3; }
+/* Two columns that end level: each column's last box grows to the foot of the tab. */
+.dvm__body > .dvm__cols { flex: 1 0 auto; }
+.dvm__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5714rem; align-items: stretch; }
+.dvm__col { display: flex; flex-direction: column; gap: 0.5714rem; min-width: 0; }
+.dvm__col > * { flex: none; }
+.dvm__col > section:last-of-type { flex-grow: 1; }
+/* My car: the car being driven, drawn from the side in its paint. */
+.dvm__car { --dv-gold: #f3c969; --dv-gold-2: #c8902c; }
+.dvm__carhead { display: flex; align-items: center; gap: 0.8571rem; }
+.dvm__carhead .dvg__sil { flex: none; width: 9.2857rem; height: 3.7143rem; margin: 0; }
+.dvm__carhead > div { display: grid; gap: 0.2857rem; min-width: 0; }
+.dvm__carhead b { font-family: var(--dv-display); font-weight: 800; font-size: 1.45em; line-height: 1.05; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvm__carhead .dvg__chips { justify-content: flex-start; }
+/* Lists of small cards (goals, places). */
+.dvm__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.5714rem; align-content: start; }
+/* A small phone on its side: a slimmer tab list, so the tab itself keeps its room. */
+@container (max-width: 66rem) {
+  .dvm { grid-template-columns: 9.5714rem minmax(0, 1fr); }
+  .dvm__nav { padding-inline: 0.4286rem; }
+  .dvm__tab { gap: 0.5rem; padding: 0 0.5714rem; font-size: 0.88em; }
+  .dvm__opt { font-size: 0.94em; }
 }
-.dvm__section { display: flex; flex-direction: column; gap: 0.4286rem; padding: 0.5714rem 0.8571rem 0.6429rem; border-radius: 1rem; background: rgba(255, 236, 210, 0.035); border: 1px solid rgba(255, 236, 210, 0.08); }
+/* A narrow window (a phone's browser held upright): the tabs go across the top as icons over short labels, one column. */
+@container (max-width: 46rem) {
+  .dvm { height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .dvm__nav { flex-direction: row; gap: 2px; padding: 0.2857rem; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid rgba(255, 236, 210, 0.08); border-radius: 1.2857rem 1.2857rem 0 0; }
+  .dv h2.dvm__brand { display: none; }
+  .dvm__tab { flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 2px; min-height: 3.4286rem; padding: 0.2857rem 0.4286rem 0.4286rem; font-size: 0.78em; }
+  .dvm__tab small { display: none; }
+  .dvm__tab--on::before { left: 24%; right: 24%; top: auto; bottom: 0.1429rem; width: auto; height: 0.2143rem; }
+  .dvm__cols { grid-template-columns: minmax(0, 1fr); }
+}
+/* A phone on its side: a little less air everywhere, so each tab fits its height without a scroll. */
+@container (max-height: 36rem) {
+  .dvm__nav { padding-block: 0.5714rem; }
+  .dvm__main { padding: 0.5714rem 0.7143rem 0.7143rem; gap: 0.4286rem; }
+  .dvm__head p { display: none; }
+  .dvm__close { width: 2.2857rem; height: 2.2857rem; }
+  .dvm__body, .dvm__cols, .dvm__col { gap: 0.4286rem; }
+  .dvm__section { gap: 0.3571rem; padding: 0.4286rem 0.7143rem 0.5rem; }
+  .dvm__opt { min-height: 2rem; }
+  .dvm__row { gap: 0.2143rem; }
+  .dvm__carhead .dvg__sil { width: 8rem; height: 3.2143rem; }
+  .dvm__car .dvg__facts div { padding-block: 0.1429rem; }
+  .dvm__pads { gap: 0.4286rem; }
+  .dvm__slide input { height: 1.6429rem; }
+  .dvm__switch { min-height: 2.5714rem; padding-block: 0.2143rem; line-height: 1.2; }
+  .dvm__pad { padding: 0.4286rem 0.5714rem 0.5rem; }
+  .dvm__padpic { width: 3.2857rem; }
+  .dvm__goal { padding: 0.4286rem 0.7143rem 0.5rem; }
+  .dvm__stats { line-height: 1.15; }
+  .dvm__stats div { padding: 0.2143rem 0.5714rem; }
+  .dvm__keys div { min-height: 1.4286rem; }
+}
+/* Very little height: the tabs come a little closer together. */
+@container (max-height: 30rem) {
+  .dvm__tab { min-height: 2.5714rem; }
+  .dv h2.dvm__brand { padding-bottom: 0.2857rem; }
+}
+.dvm__section { display: flex; flex-direction: column; gap: 0.4286rem; padding: 0.5714rem 0.8571rem 0.6429rem; border-radius: 1rem; background: rgba(255, 236, 210, 0.035); border: 1px solid rgba(255, 236, 210, 0.08); min-width: 0; }
 .dvm__section h3 { margin: 0; display: flex; align-items: center; gap: 0.5714rem; font-family: var(--dv-display); font-size: 0.95em; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dv-accent); }
 .dvm__section h3::before { content: ''; flex: none; width: 1.1429rem; height: 0.2143rem; border-radius: 2px; background: currentColor; }
 .dvm__row { display: flex; flex-direction: column; gap: 0.3rem; }
 .dvm__row > span { font-size: 0.84em; opacity: 0.78; }
-.dvm__seg { display: flex; gap: 0.2143rem; flex-wrap: wrap; padding: 0.2143rem; border-radius: 0.8571rem; background: rgba(0, 0, 0, 0.28); }
-.dvm__opt { flex: 1; min-height: 2.3571rem; padding: 0 0.6429rem; border-radius: 0.5714rem; border: 0; background: transparent; white-space: nowrap; opacity: 0.82; transition: background-color 0.15s; font-family: var(--dv-display); font-weight: 600; font-size: 1em; letter-spacing: 0.03em; }
+.dvm__seg { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 0.2143rem; padding: 0.2143rem; border-radius: 0.8571rem; background: rgba(0, 0, 0, 0.28); }
+.dvm__opt { min-width: 0; min-height: 2.3571rem; padding: 0 0.2857rem; overflow: hidden; text-overflow: ellipsis; border-radius: 0.5714rem; border: 0; background: transparent; white-space: nowrap; opacity: 0.82; transition: background-color 0.15s; font-family: var(--dv-display); font-weight: 600; font-size: 1em; letter-spacing: 0.03em; }
 .dvm__opt:hover { background: rgba(255, 255, 255, 0.08); opacity: 1; }
 .dvm__opt--on, .dvm__opt--on:hover { background: var(--dv-accent-fill); color: var(--dv-ink); font-weight: 800; opacity: 1; }
 /* Sliders: a thick track filled with the accent up to the thumb. */
@@ -430,26 +496,38 @@
   box-shadow: 0 2px 0.5714rem rgba(0, 0, 0, 0.5), 0 0 0 0.2857rem color-mix(in srgb, var(--dv-accent) 35%, transparent);
 }
 .dvm__slide input::-moz-range-thumb { width: 1.7143rem; height: 1.7143rem; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 2px 0.5714rem rgba(0, 0, 0, 0.5); }
-.dvm__goal { padding: 0.5714rem 0.7857rem 0.6429rem; border-radius: 0.8571rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dv-edge); display: grid; gap: 0.2857rem; }
+.dvm__goal { padding: 0.5714rem 0.7857rem 0.6429rem; border-radius: 0.8571rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dv-edge); display: grid; gap: 0.2857rem; align-content: start; }
 .dvm__goal p { font-size: 0.8em; opacity: 0.8; line-height: 1.3; }
+.dvm__goal .dvg__track { align-self: end; }
 .dvm__goal--done { border-color: color-mix(in srgb, var(--dv-accent) 70%, transparent); background: color-mix(in srgb, var(--dv-accent) 8%, transparent); }
 .dvm__goal--done .dvm__goalhead span { color: var(--dv-accent); font-weight: 700; }
 .dvm__goalhead { display: flex; justify-content: space-between; gap: 0.5714rem; }
 .dvm__goalhead span { font-family: var(--dv-num); font-variant-numeric: tabular-nums; }
-.dvm__place { display: flex; align-items: center; justify-content: space-between; gap: 0.7143rem; padding: 0.7143rem 1rem; border-radius: 1rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dv-edge); }
+.dvm__place { display: flex; align-items: center; justify-content: space-between; gap: 0.7143rem; min-height: 3.8571rem; padding: 0.5rem 0.5rem 0.5rem 1rem; border-radius: 1rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dv-edge); }
 .dvm__place div { display: flex; flex-direction: column; min-width: 0; }
+.dvm__place b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dvm__place span { font-size: 0.82em; opacity: 0.72; }
-.dvm__empty { opacity: 0.8; text-align: center; padding: 1.2857rem 0.4286rem; }
+.dvm__place .dvm__go { min-height: 2.7143rem; padding: 0 1.2857rem; flex: none; }
+/* Nothing to list yet: a note in the middle of the tab. */
+.dvm__empty { flex: 1 0 auto !important; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4286rem; padding: 1.2857rem; text-align: center; border-radius: 1rem; border: 1px dashed rgba(255, 236, 210, 0.14); }
+.dvm__empty svg { width: 2.2857rem; height: 2.2857rem; color: var(--dv-accent); opacity: 0.85; }
+.dvm__empty b { font-family: var(--dv-display); font-size: 1.15em; letter-spacing: 0.04em; text-transform: uppercase; }
+.dvm__empty p { max-width: 26em; font-size: 0.9em; opacity: 0.75; }
 .dvm__go { min-height: 3.2857rem; padding: 0 1.7143rem; border-radius: 0.2857rem; border: 0; background: var(--dv-accent-fill); color: var(--dv-ink); font-family: var(--dv-display); font-weight: 800; font-size: 1.1em; letter-spacing: 0.06em; text-transform: uppercase; clip-path: polygon(0.7143rem 0, 100% 0, calc(100% - 0.7143rem) 100%, 0 100%); }
 .dvm__go--plain { background: rgba(255, 236, 210, 0.1); color: var(--dv-text); clip-path: none; border-radius: 0.7143rem; box-shadow: inset 0 0 0 1px var(--dv-edge); }
 .dvm__go--warn { background: var(--dv-rose); color: #fff; }
-.dvm__stats { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3571rem; }
+.dvm__stats { margin: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.3571rem; }
 .dvm__stats div { padding: 0.3571rem 0.6429rem; border-radius: 0.7143rem; background: rgba(255, 255, 255, 0.05); min-width: 0; }
-.dvm__stats dt { font-size: 0.76em; opacity: 0.68; }
-.dvm__stats dd { margin: 0; font-weight: 700; font-family: var(--dv-num); font-variant-numeric: tabular-nums; }
+.dvm__stats .dvm__seedstat { grid-column: span 2; }
+.dvm__stats dt { font-size: 0.76em; opacity: 0.68; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvm__stats dd { margin: 0; font-weight: 700; font-family: var(--dv-num); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 46rem) {
+  .dvm__stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dvm__stats .dvm__seedstat { grid-column: auto; }
+}
 .dvm__actions, .dvm__confirm { display: grid; gap: 0.5714rem; }
 .dvm__actions { grid-template-columns: 1fr 1fr; align-items: stretch; }
-.dvm__actions .dvm__note { grid-column: 1 / -1; }
+.dvm__actions .dvm__whole { grid-column: 1 / -1; }
 .dvm__new { gap: 0.7143rem; }
 .dvm__seed { display: flex; gap: 0.5714rem; }
 .dvm__seed input {
@@ -466,18 +544,18 @@
 .dvm__go:disabled { opacity: 0.45; cursor: default; }
 .dvm__confirm p { font-size: 0.9em; opacity: 0.88; }
 .dvm__lead { margin: 0; font-size: 0.86em; opacity: 0.72; }
-/* The touch layouts, each with a little picture of where its controls sit. */
-.dvm__pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(16.4286rem, 1fr)); gap: 0.5714rem; }
+/* The touch layouts, each a card with a little picture of where its controls sit: four across where there is room. */
+.dvm__pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.2857rem, 1fr)); gap: 0.5714rem; }
 .dvm__pad {
-  display: grid; grid-template-columns: 5.5714rem 1fr; grid-template-rows: auto 1fr; column-gap: 0.7143rem; row-gap: 2px; align-items: start;
-  padding: 0.5714rem 0.7143rem; border-radius: 1rem; text-align: left;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 0.5714rem; row-gap: 0.2143rem; min-width: 0;
+  padding: 0.5714rem 0.7143rem 0.6429rem; border-radius: 1rem; text-align: left; align-content: start;
   background: rgba(255, 255, 255, 0.05); border: 1px solid var(--dv-edge); transition: border-color 0.15s, background-color 0.15s;
 }
 .dvm__pad:hover { background: rgba(255, 255, 255, 0.09); }
 .dvm__pad b { font-size: 0.9em; }
-.dvm__pad span { font-size: 0.74em; line-height: 1.3; opacity: 0.72; }
+.dvm__pad span { grid-column: 1 / -1; font-size: 0.76em; line-height: 1.3; opacity: 0.72; }
 .dvm__pad--on, .dvm__pad--on:hover { border-color: var(--dv-accent); background: color-mix(in srgb, var(--dv-accent) 14%, transparent); }
-.dvm__padpic { grid-row: 1 / 3; display: block; width: 5.5714rem; height: auto; align-self: center; opacity: 0.85; }
+.dvm__padpic { display: block; width: 3.7143rem; height: auto; opacity: 0.85; }
 .dvm__pad--on .dvm__padpic { color: var(--dv-accent); opacity: 1; }
 
 /* ---- the big map: the whole stage ------------------------------------- */
@@ -624,7 +702,7 @@
   .dv--touch .dvh__prompt { bottom: max(8.2857rem, calc(var(--pad-top, 0px) + 0.8571rem)); }
   .dvh__hint { bottom: 8.2857rem; }
   .dv--touch .dvh__hint { bottom: max(12rem, calc(var(--pad-top, 0px) + 4.5714rem)); }
-  .dvg { top: 0.5714rem; bottom: 0.5714rem; left: 0.5714rem; right: auto; width: min(23.5714rem, 52cqw); max-height: none; }
+  .dvg { top: 0.5714rem; bottom: auto; left: 0.5714rem; right: auto; width: min(23.5714rem, 52cqw); max-height: calc(100% - 1.1429rem); }
 }
 
 /* In the driver's seat the dials sit low behind the wheel, so the HUD keeps its speedometer. */
@@ -719,9 +797,14 @@
 .dvhome__headtext .dvhome__note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dvhome__back { flex: none; width: 2.7143rem; height: 2.7143rem; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--dv-edge); background: var(--dv-glass); }
 .dvhome__grid {
-  flex: 1 1 auto; min-height: 0; display: grid; gap: 0.7143rem; align-items: start;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) min(34cqw, calc(100cqh - 7.4rem));
+  --map: min(40cqw, calc(100cqh - 7.6rem));
+  flex: none; width: 100%; max-width: 100rem; margin: auto; display: grid; gap: 0.7143rem; align-items: stretch;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) var(--map);
 }
+/* The settings spread down the card, and the landscapes fill theirs as tiles, so neither leaves a hole under it. */
+.dvhome__card--form { justify-content: space-between; }
+.dvhome__card .dvhome__chips { flex: 1 1 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(2.2857rem, 1fr); }
+.dvhome__card .dvhome__chip { min-width: 0; border-radius: 0.7143rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dvhome__card {
   padding: 0.7143rem 0.8571rem 0.7857rem; border-radius: 1rem; background: rgba(255, 236, 210, 0.035); border: 1px solid rgba(255, 236, 210, 0.08);
   display: flex; flex-direction: column; gap: 0.5714rem; min-width: 0;
@@ -734,7 +817,7 @@
 .dvhome__field { display: grid; gap: 0.2857rem; }
 .dvhome__field > span { font-size: 0.84em; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dvhome__field > span small { font-size: 0.92em; opacity: 0.72; }
-.dvhome__map { margin: 0; display: grid; gap: 0.3571rem; min-width: 0; }
+.dvhome__map { margin: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.3571rem; min-width: 0; }
 .dvhome__map .dvhome__note { text-align: center; }
 .dvhome__seg { display: flex; gap: 0.2143rem; padding: 0.2143rem; border-radius: 0.8571rem; background: rgba(0, 0, 0, 0.3); }
 .dvhome__opt {
@@ -758,7 +841,7 @@
   min-height: 2.2857rem; padding: 0 0.7143rem 0 0.5rem; border-radius: 71.3571rem; display: flex; align-items: center; gap: 0.4286rem; font-size: 0.92em;
   border: 1px solid var(--dv-edge); background: rgba(255, 255, 255, 0.04); opacity: 0.55; text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.45);
 }
-.dvhome__chip i { width: 1.1429rem; height: 1.1429rem; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.dvhome__chip i { flex: none; width: 1.1429rem; height: 1.1429rem; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
 .dvhome__chip--on { opacity: 1; text-decoration: none; background: color-mix(in srgb, var(--dv-accent) 16%, transparent); border-color: var(--dv-accent); }
 .dvhome__preview { width: 100%; aspect-ratio: 1; border-radius: 0.8571rem; display: block; background: #121626; border: 1px solid rgba(255, 236, 210, 0.1); }
 .dvhome__note { font-size: 0.84em; opacity: 0.72; }
@@ -767,6 +850,14 @@
 .dvhome__actions .dvhome__btn { min-height: 2.8571rem; padding: 0 1.1429rem; }
 .dvhome__actions .dvhome__btn--go svg { color: currentColor; }
 
+/* A squarer screen (a tablet, a 4:3 or 16:10 monitor): the settings over the landscapes on the left, a bigger map
+   on the right as tall as the two. */
+@container (min-width: 50rem) and (aspect-ratio < 1.55) {
+  .dvhome__grid { --map: min(55cqw, calc(100cqh - 7.6rem)); grid-template-columns: minmax(0, 1fr) var(--map); grid-template-rows: auto minmax(0, 1fr); }
+  .dvhome__card--form { grid-column: 1; grid-row: 1; }
+  .dvhome__grid > .dvhome__card:not(.dvhome__card--form) { grid-column: 1; grid-row: 2; }
+  .dvhome__map { grid-column: 2; grid-row: 1 / 3; }
+}
 /* Upright phones and narrow windows: everything in one column, the logo above. */
 @container (max-width: 50rem) {
   .dvhome {
@@ -778,7 +869,7 @@
   .dvhome__word { width: min(100%, 31.4286rem); }
   .dvhome__menu { width: min(31.4286rem, 100%); }
   .dvhome__corner { right: 50%; transform: translateX(50%); white-space: nowrap; }
-  .dvhome__grid { grid-template-columns: minmax(0, 1fr); flex: none; }
+  .dvhome__grid { grid-template-columns: minmax(0, 1fr); }
   .dvhome__map { width: min(100%, 26rem); justify-self: center; }
   .dvhome__head { flex-wrap: wrap; }
   .dvhome__actions { flex: 1 1 100%; }
@@ -801,8 +892,8 @@
 }
 .dvm__note { font-size: 0.85em; opacity: 0.78; margin-top: -2px; line-height: 1.45; }
 /* The key guide: the keys on the left as keycaps, what they do on the right. */
-.dvm__keys { margin: 0; display: grid; gap: 0.2857rem; }
-.dvm__keys div { display: grid; grid-template-columns: minmax(7.5rem, 42%) 1fr; align-items: center; gap: 0.5714rem; min-height: 1.8571rem; }
+.dvm__keys { margin: 0; display: grid; gap: 0.2143rem; }
+.dvm__keys div { display: grid; grid-template-columns: minmax(7.5rem, 42%) 1fr; align-items: center; gap: 0.5714rem; min-height: 1.6429rem; }
 .dvm__keys dt { display: flex; flex-wrap: wrap; gap: 0.2857rem; }
 .dvm__keys dd { margin: 0; font-size: 0.9em; opacity: 0.88; }
 .dvm__keys kbd {
@@ -821,4 +912,8 @@
 .dvm__switch[aria-checked='true'] i { background: var(--dv-accent); }
 .dvm__switch[aria-checked='true'] i::after { transform: translateX(1.4286rem); }
 .dvm__credits { margin: 0.4em 0 0; padding-left: 1.1em; font-size: 0.85em; opacity: 0.85; line-height: 1.6; }
+.dvm__credits li { break-inside: avoid; }
+@container (min-width: 46rem) {
+  .dvm__credits { columns: 2; column-gap: 2rem; }
+}
 .dvm__credits a, .dvm__note a { color: inherit; }

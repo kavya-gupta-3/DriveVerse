@@ -563,6 +563,8 @@ export interface MenuProps {
   onSettings: (patch: Partial<Settings>) => void
   /** The tab to open on. */
   start?: MenuTab
+  /** The car being driven and its paint, for My car. */
+  car: { type: number; paint: number }
 }
 
 
@@ -599,7 +601,8 @@ function Choice<T extends string | number | boolean>({ label, value, items, onPi
   return (
     <div className="dvm__row">
       <span>{label}</span>
-      <div className="dvm__seg" role="group" aria-label={label}>
+      {/* Up to six in one row; more go in two even rows (seven weathers: four over three). */}
+      <div className="dvm__seg" role="group" aria-label={label} style={{ ['--n' as string]: items.length <= 6 ? items.length : Math.ceil(items.length / 2) }}>
         {items.map(([v, text]) => (
           <button key={String(v)} type="button" className={v === value ? 'dvm__opt dvm__opt--on' : 'dvm__opt'} aria-pressed={v === value} onClick={() => onPick(v)}>{text}</button>
         ))}
@@ -608,18 +611,42 @@ function Choice<T extends string | number | boolean>({ label, value, items, onPi
   )
 }
 
-/** A card over the dimmed game. `head` sits in the title row (the menu's tabs), between the title and Close. */
-function Panel({ title, onClose, children, wide, head }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; head?: ReactNode }) {
+/** The car being driven: its side view, what it is, its figures. Changing it is done in a garage. */
+function YourCar({ type, paint, mph }: { type: number; paint: number; mph: boolean }) {
+  const v = VEHICLES[type]
   return (
-    <div className="dvp" role="dialog" aria-label={title}>
-      <div className={wide ? 'dvp__card dvp__card--wide' : 'dvp__card'}>
-        <div className="dvp__top">
-          <h2>{title}</h2>
-          {head}
-          <button type="button" className="dvb dvp__close" aria-label="Close" onClick={onClose}><Icon d={I_CLOSE} /></button>
+    <section className="dvm__section dvm__car">
+      <h3>Your car</h3>
+      <div className="dvm__carhead">
+        <CarSide type={type} paint={paint} />
+        <div>
+          <b>{v.name}</b>
+          <span className="dvg__chips">
+            {v.ultra && <span className="dvg__chip dvg__chip--ultra"><Icon d={I_STAR} fill />Ultra</span>}
+            <span className="dvg__chip">{v.kind}</span>
+          </span>
         </div>
-        {children}
       </div>
+      <div className="dvg__facts">
+        <div><b>{mph ? Math.round(v.topSpeed * 0.621371) : v.topSpeed}</b><span>{mph ? 'mph top' : 'km/h top'}</span></div>
+        <div><b>{v.power}</b><span>kW</span></div>
+        <div><b>{(v.mass / 1000).toFixed(v.mass < 10000 ? 2 : 1)}</b><span>tonnes</span></div>
+        <div><b>{v.drive.toUpperCase()}</b><span>drive</span></div>
+      </div>
+      <p className="dvm__note">Change car or paint in any garage.</p>
+    </section>
+  )
+}
+
+/**
+ * A tab's boxes in two columns side by side, or one under the other on a narrow screen. Each column's last box
+ * stretches to the foot of the tab, so the two end level with no gap below them.
+ */
+function Cols({ left, right }: { left: ReactNode; right: ReactNode }) {
+  return (
+    <div className="dvm__cols">
+      <div className="dvm__col">{left}</div>
+      <div className="dvm__col">{right}</div>
     </div>
   )
 }
@@ -758,13 +785,15 @@ function KeyGuide({ nitro }: { nitro: boolean }) {
     </dl>
   )
   return (
-    <>
-      <Section title="Keyboard and mouse">{list(KEYS)}</Section>
-      <Section title="Gamepad">
-        {list(PAD_KEYS)}
-        <p className="dvm__note">Any standard controller works: plug it in or pair it, then press a button.</p>
-      </Section>
-    </>
+    <Cols
+      left={<Section title="Keyboard and mouse">{list(KEYS)}</Section>}
+      right={
+        <Section title="Gamepad">
+          {list(PAD_KEYS)}
+          <p className="dvm__note">Any standard controller works: plug it in or pair it, then press a button.</p>
+        </Section>
+      }
+    />
   )
 }
 
@@ -787,158 +816,227 @@ export function Menu(p: MenuProps) {
   const tabs: MenuTab[] = ['world', 'car', 'controls', 'goals', 'places', 'settings', 'credits']
   const pads = PADS.filter((d) => d.id !== 'tilt' || p.tiltOk)
   const pickPad = (pad: PadLayout): void => p.onOption(pad === 'tilt' ? { pad, tilt: true } : { pad, tilt: false })
+  const line: Record<MenuTab, string> = {
+    world: 'Picture, traffic, time and weather',
+    car: 'Your car, the view and how it drives',
+    controls: p.touch ? 'Pick a layout and fit it to your hands: it changes at once' : 'Keyboard, mouse and gamepad',
+    goals: `${done} of ${p.goals.length} done`,
+    places: p.places.length === 0 ? 'None found yet' : `${p.places.length} found · the nearest first`,
+    settings: 'Sound, display and your drive',
+    credits: 'Who made the car models, and about this app',
+  }
   return (
-    <Panel
-      title="Menu"
-      wide
-      onClose={p.onClose}
-      head={
-        <div className="dvm__tabs" role="tablist">
+    <div className="dvp" role="dialog" aria-label="Menu">
+      <div className="dvp__card dvm">
+        <div className="dvm__nav" role="tablist" aria-label="Menu">
+          <h2 className="dvm__brand">Menu</h2>
           {tabs.map((t) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'dvm__tab dvm__tab--on' : 'dvm__tab'} onClick={() => setTab(t)}>
               <Icon d={TAB_ICON[t]} />
-              <span>{t === 'goals' ? `Goals ${done}/${p.goals.length}` : TAB_NAME[t]}</span>
+              <span>{TAB_NAME[t]}</span>
+              {t === 'goals' && <small>{done}/{p.goals.length}</small>}
             </button>
           ))}
         </div>
-      }
-    >
-      {/* Each tab's sections flow into two columns where the screen is wide, so a tab fits without scrolling. */}
-      <div className="dvm__body" key={tab}>
-        <div className={tab === 'goals' || tab === 'places' ? 'dvm__flow dvm__flow--list' : 'dvm__flow'}>
-        {tab === 'world' && (
-          <>
-            <Section title="Picture">
-              <Choice label="Graphics" value={o.quality} items={[[-1, 'Auto'], [0, 'Low'], [1, 'Medium'], [2, 'High']]} onPick={(quality) => p.onOption({ quality })} />
-            </Section>
-            <Section title="Traffic">
-              <Slider label="How busy" value={o.traffic} words={[[0, 'Empty roads'], [34, 'Quiet'], [74, 'Ordinary day'], [94, 'Busy'], [100, 'Rush hour']]} onChange={(traffic) => p.onOption({ traffic })} />
-              <Choice label={`Speed on the open road (${mph ? 'mph' : 'km/h'})`} value={o.tspeed} items={TRAFFIC_SPEEDS.map((k) => [k, speedWord(k)] as [number, string])} onPick={(tspeed) => p.onOption({ tspeed })} />
-              {o.tspeed >= 200 && <p className="dvm__note">This fast, the motorways fill with ultra cars. Town streets keep to a town pace.</p>}
-              <Choice label="Traffic drives on the" value={o.leftHand} items={[[false, 'Right'], [true, 'Left']]} onPick={(leftHand) => p.onOption({ leftHand })} />
-              <Slider label="Parked cars" value={o.parked} words={[[0, 'None'], [30, 'A few'], [65, 'About half'], [95, 'Most spaces'], [100, 'Every space']]} onChange={(parked) => p.onOption({ parked })} />
-            </Section>
-            <Section title="Time and weather">
-              <Choice label="Time of day" value={o.clock} items={[['cycle', 'Day & night'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]} onPick={(clock) => p.onOption({ clock })} />
-              <Choice label="Weather" value={o.weather} items={[['change', 'Changing'], ['clear', 'Clear'], ['cloudy', 'Cloudy'], ['rain', 'Rain'], ['heavy', 'Heavy rain'], ['storm', 'Storm'], ['fog', 'Fog']]} onPick={(weather) => p.onOption({ weather })} />
-              <Choice label="A day lasts" value={o.pace} items={[[0, 'Long'], [1, 'Normal'], [2, 'Short']]} onPick={(pace) => p.onOption({ pace })} />
-            </Section>
-            <Section title="Map">
-              <Choice label="Little map" value={o.map} items={[[0, 'Turns'], [1, 'North up'], [2, 'Hidden']]} onPick={(map) => p.onOption({ map })} />
-            </Section>
-          </>
-        )}
-        {tab === 'car' && (
-          <>
-            <Section title="View">
-              <Choice label="View from" value={o.camera} items={[[0, 'Chase'], [1, 'Far'], [2, 'Bonnet'], [3, 'Seat']]} onPick={(camera) => p.onOption({ camera })} />
-              <Choice label="Field of view" value={o.view} items={[[0, 'Narrow'], [1, 'Normal'], [2, 'Wide']]} onPick={(view) => p.onOption({ view })} />
-              <Choice label="Steering wheel in the seat view" value={o.wheel} items={[[true, 'Shown'], [false, 'Hidden']]} onPick={(wheel) => p.onOption({ wheel })} />
-            </Section>
-            <Section title="Driving">
-              <Choice label="Handling" value={o.feel} items={[[0, 'Easy'], [1, 'Sporty'], [2, 'Real']]} onPick={(feel) => p.onOption({ feel })} />
-              {o.feel === 0 && <p className="dvm__note">Easy: more grip and a firm helping hand that keeps the car pointing where you steer.</p>}
-              {o.feel === 2 && <p className="dvm__note">Real: the bare tyres and only a light helping hand — the car slides if you ask too much of it.</p>}
-              <Choice label="Steering" value={o.steer} items={[[0, 'Gentle'], [1, 'Normal'], [2, 'Quick']]} onPick={(steer) => p.onOption({ steer })} />
-              <Choice label={p.touch ? 'Nitro on the ultra cars (the N₂O button)' : 'Nitro on the ultra cars (Shift, N or the N₂O button)'} value={o.nitro} items={[[true, 'On'], [false, 'Off']]} onPick={(nitro) => p.onOption({ nitro })} />
-            </Section>
-            <Section title="Dials">
-              <Choice label="Speed in" value={o.units} items={[['kmh', 'km/h'], ['mph', 'mph']]} onPick={(units) => p.onOption({ units })} />
-            </Section>
-            {p.touch && <button type="button" className="dvm__go dvm__go--plain dvm__span" onClick={() => setTab('controls')}>Touch controls</button>}
-          </>
-        )}
-        {tab === 'controls' && !p.touch && <KeyGuide nitro={o.nitro} />}
-        {tab === 'controls' && p.touch && (
-          <>
-            <p className="dvm__lead dvm__span">Pick the controls that suit your hands. They change at once — close the menu to try them.</p>
-            <div className="dvm__pads dvm__span" role="radiogroup" aria-label="Touch controls">
-              {pads.map((d) => (
-                <button key={d.id} type="button" role="radio" aria-checked={o.pad === d.id} className={o.pad === d.id ? 'dvm__pad dvm__pad--on' : 'dvm__pad'} onClick={() => pickPad(d.id)}>
-                  <PadPicture layout={d.id} hand={o.hand} />
-                  <b>{d.name}</b>
-                  <span>{d.line}</span>
-                </button>
-              ))}
+        <div className="dvm__main">
+          <div className="dvm__head">
+            <div>
+              <h2>{TAB_NAME[tab]}</h2>
+              <p>{line[tab]}</p>
             </div>
-            {o.pad === 'tilt' && p.tiltNote && !o.tilt && <p className="dvm__warn dvm__span">{p.tiltNote}</p>}
-            {o.pad === 'tilt' && o.tilt && (
-              <Section title="Tilt">
-                <Slider label="Tilt sensitivity" value={o.tiltSens} words={[[20, 'Gentle'], [40, 'Relaxed'], [60, 'Normal'], [85, 'Sharp'], [100, 'Very sharp']]} onChange={(tiltSens) => p.onOption({ tiltSens })} />
-                <button type="button" className="dvm__go dvm__go--plain" onClick={p.onCentreTilt}>Make the way I hold it straight ahead</button>
-              </Section>
+            {tab === 'controls' && p.touch && (
+              <button type="button" className="dvm__reset" onClick={() => p.onOption({ pad: 'pedals', tilt: false, hand: 'left', padSize: 50, padAlpha: 80, autoGas: false })}>
+                Usual controls
+              </button>
             )}
-            <Section title="Fit">
-              {o.pad !== 'sides' && <Choice label="Steer with my" value={o.hand} items={[['left', 'Left hand'], ['right', 'Right hand']]} onPick={(hand) => p.onOption({ hand })} />}
-              <Slider label="Size" value={o.padSize} words={[[20, 'Small'], [40, 'Compact'], [60, 'Normal'], [80, 'Large'], [100, 'Huge']]} onChange={(padSize) => p.onOption({ padSize })} />
-              <Slider label="Solid" value={o.padAlpha} words={[[25, 'Faint'], [60, 'See-through'], [90, 'Clear'], [100, 'Solid']]} onChange={(padAlpha) => p.onOption({ padAlpha })} />
-              {o.pad === 'sides'
-                ? <p className="dvm__note">With Hold the sides the car always drives on by itself.</p>
-                : o.pad !== 'thumb' && <Choice label="Drive on by itself (no go pedal)" value={o.autoGas} items={[[false, 'Off'], [true, 'On']]} onPick={(autoGas) => p.onOption({ autoGas })} />}
-            </Section>
-            <button type="button" className="dvm__go dvm__go--plain" onClick={() => p.onOption({ pad: 'pedals', tilt: false, hand: 'left', padSize: 50, padAlpha: 80, autoGas: false })}>Back to the usual controls</button>
-          </>
-        )}
-        {tab === 'goals' && p.goals.map((g) => (
-          <div key={g.id} className={g.done ? 'dvm__goal dvm__goal--done' : 'dvm__goal'}>
-            <div className="dvm__goalhead">
-              <b>{g.title}</b>
-              <span>{g.done ? 'Done' : `${Math.floor(g.progress * 100)}%`}</span>
-            </div>
-            <p>{g.detail}{g.reward ? ` Opens ${g.reward}.` : ''}</p>
-            <span className="dvg__track"><i style={{ width: `${Math.round(g.progress * 100)}%` }} /></span>
+            <button type="button" className="dvb dvm__close" aria-label="Close" onClick={p.onClose}><Icon d={I_CLOSE} /></button>
           </div>
-        ))}
-        {tab === 'places' && (
-          p.places.length === 0
-            ? <p className="dvm__empty">Drive into a village, town or city and it is listed here. Places with a garage can be travelled to.</p>
-            : p.places.map((pl) => (
-              <div key={`${pl.i},${pl.j}`} className="dvm__place">
-                <div>
-                  <b>{pl.name}</b>
-                  <span>{pl.kind} · {dist(pl.distance, mph)} away</span>
+          <div className="dvm__body" role="tabpanel" key={tab}>
+            {tab === 'world' && (
+              <Cols
+                left={
+                  <>
+                    <Section title="Traffic">
+                      <Slider label="How busy" value={o.traffic} words={[[0, 'Empty roads'], [34, 'Quiet'], [74, 'Ordinary day'], [94, 'Busy'], [100, 'Rush hour']]} onChange={(traffic) => p.onOption({ traffic })} />
+                      <Choice label={`Speed on the open road (${mph ? 'mph' : 'km/h'})`} value={o.tspeed} items={TRAFFIC_SPEEDS.map((k) => [k, speedWord(k)] as [number, string])} onPick={(tspeed) => p.onOption({ tspeed })} />
+                      {o.tspeed >= 200 && <p className="dvm__note">This fast, the motorways fill with ultra cars. Town streets keep to a town pace.</p>}
+                      <Choice label="Traffic drives on the" value={o.leftHand} items={[[false, 'Right'], [true, 'Left']]} onPick={(leftHand) => p.onOption({ leftHand })} />
+                      <Slider label="Parked cars" value={o.parked} words={[[0, 'None'], [30, 'A few'], [65, 'About half'], [95, 'Most spaces'], [100, 'Every space']]} onChange={(parked) => p.onOption({ parked })} />
+                    </Section>
+                    <Section title="Picture">
+                      <Choice label="Graphics" value={o.quality} items={[[-1, 'Auto'], [0, 'Low'], [1, 'Medium'], [2, 'High']]} onPick={(quality) => p.onOption({ quality })} />
+                    </Section>
+                  </>
+                }
+                right={
+                  <>
+                    <Section title="Time and weather">
+                      <Choice label="Time of day" value={o.clock} items={[['cycle', 'Day & night'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]} onPick={(clock) => p.onOption({ clock })} />
+                      <Choice label="Weather" value={o.weather} items={[['change', 'Changing'], ['clear', 'Clear'], ['cloudy', 'Cloudy'], ['rain', 'Rain'], ['heavy', 'Heavy rain'], ['storm', 'Storm'], ['fog', 'Fog']]} onPick={(weather) => p.onOption({ weather })} />
+                      <Choice label="A day lasts" value={o.pace} items={[[0, 'Long'], [1, 'Normal'], [2, 'Short']]} onPick={(pace) => p.onOption({ pace })} />
+                    </Section>
+                    <Section title="Map">
+                      <Choice label="Little map" value={o.map} items={[[0, 'Turns'], [1, 'North up'], [2, 'Hidden']]} onPick={(map) => p.onOption({ map })} />
+                    </Section>
+                  </>
+                }
+              />
+            )}
+            {tab === 'car' && (
+              <Cols
+                left={
+                  <>
+                    <YourCar type={p.car.type} paint={p.car.paint} mph={mph} />
+                    <Section title="In the car">
+                      <Choice label="Speed in" value={o.units} items={[['kmh', 'km/h'], ['mph', 'mph']]} onPick={(units) => p.onOption({ units })} />
+                      <Choice label="Steering wheel in the seat view" value={o.wheel} items={[[true, 'Shown'], [false, 'Hidden']]} onPick={(wheel) => p.onOption({ wheel })} />
+                      <Choice label={p.touch ? 'Nitro on the ultra cars (the N₂O button)' : 'Nitro on the ultra cars (Shift, N or the N₂O button)'} value={o.nitro} items={[[true, 'On'], [false, 'Off']]} onPick={(nitro) => p.onOption({ nitro })} />
+                    </Section>
+                  </>
+                }
+                right={
+                  <>
+                    <Section title="View">
+                      <Choice label="View from" value={o.camera} items={[[0, 'Chase'], [1, 'Far'], [2, 'Bonnet'], [3, 'Seat']]} onPick={(camera) => p.onOption({ camera })} />
+                      <Choice label="Field of view" value={o.view} items={[[0, 'Narrow'], [1, 'Normal'], [2, 'Wide']]} onPick={(view) => p.onOption({ view })} />
+                    </Section>
+                    <Section title="Driving">
+                      <Choice label="Handling" value={o.feel} items={[[0, 'Easy'], [1, 'Sporty'], [2, 'Real']]} onPick={(feel) => p.onOption({ feel })} />
+                      {o.feel === 0 && <p className="dvm__note">Easy: more grip and a firm helping hand that keeps the car pointing where you steer.</p>}
+                      {o.feel === 1 && <p className="dvm__note">Sporty: a little extra grip and a lighter helping hand than Easy: the tail can step out under power.</p>}
+                      {o.feel === 2 && <p className="dvm__note">Real: the bare tyres and only a light helping hand — the car slides if you ask too much of it.</p>}
+                      <Choice label="Steering" value={o.steer} items={[[0, 'Gentle'], [1, 'Normal'], [2, 'Quick']]} onPick={(steer) => p.onOption({ steer })} />
+                    </Section>
+                  </>
+                }
+              />
+            )}
+            {tab === 'controls' && !p.touch && <KeyGuide nitro={o.nitro} />}
+            {tab === 'controls' && p.touch && (
+              <>
+                <div className="dvm__pads" role="radiogroup" aria-label="Touch controls">
+                  {pads.map((d) => (
+                    <button key={d.id} type="button" role="radio" aria-checked={o.pad === d.id} className={o.pad === d.id ? 'dvm__pad dvm__pad--on' : 'dvm__pad'} onClick={() => pickPad(d.id)}>
+                      <PadPicture layout={d.id} hand={o.hand} />
+                      <b>{d.name}</b>
+                      <span>{d.line}</span>
+                    </button>
+                  ))}
                 </div>
-                {pl.hasGarage && <button type="button" className="dvm__go" onClick={() => p.onTravel(pl)}>Go</button>}
+                {o.pad === 'tilt' && p.tiltNote && !o.tilt && <p className="dvm__warn">{p.tiltNote}</p>}
+                <Cols
+                  left={
+                    <>
+                      <Section title="Fit">
+                        {o.pad !== 'sides' && <Choice label="Steer with my" value={o.hand} items={[['left', 'Left hand'], ['right', 'Right hand']]} onPick={(hand) => p.onOption({ hand })} />}
+                        <Slider label="Size" value={o.padSize} words={[[20, 'Small'], [40, 'Compact'], [60, 'Normal'], [80, 'Large'], [100, 'Huge']]} onChange={(padSize) => p.onOption({ padSize })} />
+                      </Section>
+                      {o.pad === 'tilt' && o.tilt && (
+                        <Section title="Tilt">
+                          <Slider label="Tilt sensitivity" value={o.tiltSens} words={[[20, 'Gentle'], [40, 'Relaxed'], [60, 'Normal'], [85, 'Sharp'], [100, 'Very sharp']]} onChange={(tiltSens) => p.onOption({ tiltSens })} />
+                          <button type="button" className="dvm__go dvm__go--plain" onClick={p.onCentreTilt}>Make the way I hold it straight ahead</button>
+                        </Section>
+                      )}
+                    </>
+                  }
+                  right={
+                    <Section title="Look and drive">
+                      <Slider label="Solid" value={o.padAlpha} words={[[25, 'Faint'], [60, 'See-through'], [90, 'Clear'], [100, 'Solid']]} onChange={(padAlpha) => p.onOption({ padAlpha })} />
+                      {o.pad === 'sides'
+                        ? <p className="dvm__note">With Hold the sides the car always drives on by itself.</p>
+                        : o.pad === 'thumb'
+                          ? <p className="dvm__note">One thumb: push the stick up to go, down to brake.</p>
+                          : <Choice label="Drive on by itself (no go pedal)" value={o.autoGas} items={[[false, 'Off'], [true, 'On']]} onPick={(autoGas) => p.onOption({ autoGas })} />}
+                    </Section>
+                  }
+                />
+              </>
+            )}
+            {tab === 'goals' && (
+              <div className="dvm__grid">
+                {p.goals.map((g) => (
+                  <div key={g.id} className={g.done ? 'dvm__goal dvm__goal--done' : 'dvm__goal'}>
+                    <div className="dvm__goalhead">
+                      <b>{g.title}</b>
+                      <span>{g.done ? 'Done' : `${Math.floor(g.progress * 100)}%`}</span>
+                    </div>
+                    <p>{g.detail}{g.reward ? ` Opens ${g.reward}.` : ''}</p>
+                    <span className="dvg__track"><i style={{ width: `${Math.round(g.progress * 100)}%` }} /></span>
+                  </div>
+                ))}
               </div>
-            ))
-        )}
-        {tab === 'settings' && (
-          <>
-            <Section title="Sound and feel">
-              <Slider label="Volume" value={Math.round(st.volume * 100)} words={[[0, 'Off'], [30, 'Quiet'], [70, 'Normal'], [100, 'Loud']]} onChange={(v) => p.onSettings({ volume: v / 100 })} />
-              <Toggle label="Vibration" note="Bumps, crashes and taps" on={st.haptics} onChange={(haptics) => p.onSettings({ haptics })} />
-            </Section>
-            <Section title="Display">
-              <Toggle label="Reduce motion" note="No camera shake or moving screens" on={st.reduceMotion} onChange={(reduceMotion) => p.onSettings({ reduceMotion })} />
-              <Toggle label="High contrast" note="Darker panels and stronger edges" on={st.highContrast} onChange={(highContrast) => p.onSettings({ highContrast })} />
-              <Toggle label="Larger text" on={st.largeText} onChange={(largeText) => p.onSettings({ largeText })} />
-              {canFullscreen && <FullscreenToggle />}
-            </Section>
-            <Section title="Your drive">
-            <dl className="dvm__stats">
-              {p.stats.map((s) => (
-                <div key={s.label}><dt>{s.label}</dt><dd>{s.value}</dd></div>
-              ))}
-              <div><dt>World seed</dt><dd>{p.seed}</dd></div>
-            </dl>
-            </Section>
-            <div className="dvm__actions">
-              <button type="button" className="dvm__go" onClick={p.onTitle}>Title screen</button>
-              <button type="button" className="dvm__go dvm__go--plain" onClick={p.onHome}>First garage</button>
-              {adPrivacy && <button type="button" className="dvm__go dvm__go--plain" onClick={() => void openAdPrivacy()}>Ad privacy choices</button>}
-              <p className="dvm__note">To make a new world, go to the title screen: New world.</p>
-            </div>
-          </>
-        )}
-        {tab === 'credits' && (
-          <>
-            <Credits />
-            <About />
-          </>
-        )}
+            )}
+            {tab === 'places' && (
+              p.places.length === 0
+                ? (
+                  <div className="dvm__empty">
+                    <Icon d={I_PIN} />
+                    <b>No places yet</b>
+                    <p>Drive into a village, town or city and it is listed here. Places with a garage can be travelled to.</p>
+                  </div>
+                )
+                : (
+                  <div className="dvm__grid">
+                    {p.places.map((pl) => (
+                      <div key={`${pl.i},${pl.j}`} className="dvm__place">
+                        <div>
+                          <b>{pl.name}</b>
+                          <span>{pl.kind} · {dist(pl.distance, mph)} away</span>
+                        </div>
+                        {pl.hasGarage && <button type="button" className="dvm__go" onClick={() => p.onTravel(pl)}>Go</button>}
+                      </div>
+                    ))}
+                  </div>
+                )
+            )}
+            {tab === 'settings' && (
+              <>
+                <Cols
+                  left={
+                    <>
+                      <Section title="Sound and feel">
+                        <Slider label="Volume" value={Math.round(st.volume * 100)} words={[[0, 'Off'], [30, 'Quiet'], [70, 'Normal'], [100, 'Loud']]} onChange={(v) => p.onSettings({ volume: v / 100 })} />
+                        <Toggle label="Vibration" note="Bumps, crashes and taps" on={st.haptics} onChange={(haptics) => p.onSettings({ haptics })} />
+                      </Section>
+                      <Section title="Game">
+                        <div className="dvm__actions">
+                          <button type="button" className="dvm__go" onClick={p.onTitle}>Title screen</button>
+                          <button type="button" className="dvm__go dvm__go--plain" onClick={p.onHome}>First garage</button>
+                          {adPrivacy && <button type="button" className="dvm__go dvm__go--plain dvm__whole" onClick={() => void openAdPrivacy()}>Ad privacy choices</button>}
+                        </div>
+                        <p className="dvm__note">To make a new world, go to the title screen: New world.</p>
+                      </Section>
+                    </>
+                  }
+                  right={
+                    <Section title="Display">
+                      <Toggle label="Reduce motion" note="No camera shake or moving screens" on={st.reduceMotion} onChange={(reduceMotion) => p.onSettings({ reduceMotion })} />
+                      <Toggle label="High contrast" note="Darker panels and stronger edges" on={st.highContrast} onChange={(highContrast) => p.onSettings({ highContrast })} />
+                      <Toggle label="Larger text" note="Everything on screen a size up" on={st.largeText} onChange={(largeText) => p.onSettings({ largeText })} />
+                      {canFullscreen && <FullscreenToggle />}
+                    </Section>
+                  }
+                />
+                <Section title="Your drive">
+                  <dl className="dvm__stats">
+                    {p.stats.map((s) => (
+                      <div key={s.label}><dt>{s.label}</dt><dd>{s.value}</dd></div>
+                    ))}
+                    <div className="dvm__seedstat"><dt>World seed</dt><dd>{p.seed}</dd></div>
+                  </dl>
+                </Section>
+              </>
+            )}
+            {tab === 'credits' && (
+              <>
+                <Credits />
+                <About />
+              </>
+            )}
+          </div>
         </div>
       </div>
-    </Panel>
+    </div>
   )
 }
 

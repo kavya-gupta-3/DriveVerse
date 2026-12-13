@@ -194,8 +194,9 @@ export function Home(p: HomeProps) {
         </div>
         <div className="dvhome__grid">
           <section className="dvhome__card dvhome__card--form" aria-label="Seed and settings">
+            <h3>Settings</h3>
             <div className="dvhome__field">
-              <span>Seed <small>· the same seed and settings always make the same world; words work too</small></span>
+              <span>Seed <small>· same seed, same world</small></span>
               <div className="dvhome__seed">
                 <input value={seedText} onChange={(e) => setSeedText(e.currentTarget.value.slice(0, 24))} aria-label="World seed" spellCheck={false} autoComplete="off" />
                 <button type="button" className="dvhome__small" onClick={() => setSeedText(String((Math.random() * 0x7fffffff) | 0))}>Random</button>

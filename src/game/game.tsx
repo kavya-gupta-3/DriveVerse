@@ -1150,6 +1150,7 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
                 settings={settings}
                 onSettings={(patch) => settingsStore.set(patch)}
                 start={menuStart}
+                car={{ type: sim.carType, paint: sim.carPaint }}
                 onClose={() => {
                   setPanel(null)
                   setTick((t) => t + 1)
