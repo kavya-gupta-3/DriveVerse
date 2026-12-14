@@ -703,7 +703,7 @@ function About() {
   return (
     <Section title="About">
       <p className="dvm__note">
-        Driveverse {__APP_VERSION__}.{' '}
+        Wandercar {__APP_VERSION__}.{' '}
         {isNative ? 'Everything is built into the app: it plays without an internet connection.' : 'Playing in your browser: the game loads from the web, then runs on this device.'}
       </p>
       {isNative && (
@@ -714,7 +714,7 @@ function About() {
         </p>
       )}
       <p className="dvm__note">
-        Privacy: Driveverse itself collects no personal data. Your car, your world and your settings are stored only
+        Privacy: Wandercar itself collects no personal data. Your car, your world and your settings are stored only
         on this device{isNative ? " (and in your phone's own backup, if you use one)" : ', in this browser'}. Privacy policy:
         driveverse-tau.vercel.app/privacy.html
       </p>

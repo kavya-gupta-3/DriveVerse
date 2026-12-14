@@ -1,5 +1,5 @@
 /**
- * Contracts between the modules of Driveverse (game 026).
+ * Contracts between the modules of Wandercar (game 026).
  *
  * Every module is written against this file and nothing else from its
  * neighbours, so read it before touching any of them.

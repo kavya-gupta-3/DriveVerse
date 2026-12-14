@@ -1,4 +1,4 @@
-# Driveverse
+# Wandercar
 
 An open-world 3D driving game. Every world is made from a seed: endless roads, villages, towns and cities,
 highways, hills, lakes and forests, with traffic, weather, and day and night. 24 cars, ten of them ultra cars
@@ -52,6 +52,13 @@ You need JDK 21 and the Android SDK. Signing keys are never stored in this repos
 - Its own WebGL renderer and shaders; no game engine.
 - Worlds generated from a seed in Web Workers; its own driving physics; engine sound synthesised live with the
   Web Audio API.
+
+## Logo and icons
+
+The emblem, the app icons and the store art show the game's own hero car in its Solar Gold paint, drawn by the
+game's renderer at high resolution, cut out and set on a night scene with a golden glow, light streaks and a glossy
+floor (`branding/emblem-*.png`, the Android `mipmap-*` icons, `public/icons/`). The WANDERCAR lettering is built by
+`branding/make-wordmark.py`.
 
 ## Credits
 

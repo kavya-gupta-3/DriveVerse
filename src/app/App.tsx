@@ -4,7 +4,7 @@
  */
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
 
-import emblem from '../../branding/emblem.svg'
+import emblem from '../../branding/emblem-512.png'
 import wordmark from '../../branding/wordmark.svg'
 import { startAds } from './ads'
 import { canFullscreen, inBrowser, setFullscreen, useSettings, wireBack } from './platform'
@@ -19,7 +19,7 @@ function Boot({ progress, leaving }: { progress: number; leaving: boolean }) {
     <div className={leaving ? 'dv-boot dv-boot--out' : 'dv-boot'} role="status" aria-live="polite" aria-label={`Loading, ${pct}%`}>
       <div className="dv-boot__brand">
         <img className="dv-boot__emblem" src={emblem} alt="" />
-        <img className="dv-boot__word" src={wordmark} alt="Driveverse" />
+        <img className="dv-boot__word" src={wordmark} alt="Wandercar" />
       </div>
       <div className="dv-boot__road" aria-hidden="true">
         <i style={{ width: `${pct}%` }} />
@@ -58,7 +58,7 @@ function TurnHint() {
         <path d="M22 54l2 4 4-2" fill="none" stroke="#ffb547" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       <p className="dv-turn__title">Turn your phone sideways</p>
-      <p className="dv-turn__text">Driveverse is made to be played across the screen.</p>
+      <p className="dv-turn__text">Wandercar is made to be played across the screen.</p>
       {canFullscreen && (
         <button type="button" className="dv-turn__go" onClick={() => void setFullscreen(true)}>Full screen</button>
       )}

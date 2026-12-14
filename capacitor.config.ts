@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
   appId: 'com.driveverse.game',
-  appName: 'Driveverse',
+  appName: 'Wandercar',
   webDir: 'dist',
   // The colour behind the game while it starts: the logo's night sky.
   backgroundColor: '#0d1120',

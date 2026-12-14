@@ -12,7 +12,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
-import emblem from '../../branding/emblem.svg'
+import emblem from '../../branding/emblem-512.png'
 import wordmark from '../../branding/wordmark.svg'
 import { canFullscreen, setFullscreen, useBack, useFullscreen } from '../app/platform'
 import { DEFAULT_WORLD, LANDSCAPES, ROAD_WIDTHS, type WorldSettings } from './engine/consts'
@@ -214,7 +214,7 @@ export function Home(p: HomeProps) {
                 return (
                   <button key={l.id} type="button" aria-pressed={on} className={on ? 'dvhome__chip dvhome__chip--on' : 'dvhome__chip'} onClick={() => toggle(l.id)}>
                     <i style={{ background: swatch(l.id) }} />
-                    {l.name}
+                    <span>{l.name}</span>
                   </button>
                 )
               })}
@@ -233,10 +233,10 @@ export function Home(p: HomeProps) {
   const hours = Math.floor(p.minutes / 60)
   const played = hours > 0 ? `${hours} h ${p.minutes % 60} min` : `${p.minutes} min`
   return (
-    <div key="title" className="dvhome" role="dialog" aria-label="Driveverse">
+    <div key="title" className="dvhome" role="dialog" aria-label="Wandercar">
       <div className="dvhome__brand">
         <img className="dvhome__emblem" src={emblem} alt="" />
-        <img className="dvhome__word" src={wordmark} alt="Driveverse" />
+        <img className="dvhome__word" src={wordmark} alt="Wandercar" />
         <p className="dvhome__tag">{tip}</p>
       </div>
       <div className="dvhome__menu">

@@ -1,5 +1,5 @@
 /**
- * Driveverse.
+ * Wandercar.
  *
  * A free-roam driving game in an endless world made from one seed: plains,
  * forest, desert, snow, mountains and lakes, joined by a road network of
@@ -48,14 +48,77 @@ const CAMERA_NAME = ['Chase camera', 'Far camera', 'Bonnet camera', "Driver's se
 const TANK_KM = 420
 /** The player's choice of lens, as a factor on every camera's field of view. */
 const LENS = [0.86, 1, 1.16]
+/** A phone or a tablet: a touch screen first, or a small screen. */
+const PHONE = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || Math.min(window.screen.width, window.screen.height) < 700)
+/**
+ * The sharpest the picture is drawn on a phone at each level, in device pixels per screen pixel (a computer's are
+ * QUALITY's own). A phone's screen packs two or three device pixels into each: drawn at one, the picture is soft.
+ */
+const PHONE_DPR = [1.25, 1.5, 2]
+/** The least the frame-rate governor softens the picture to: three quarters of the level's own sharpness. */
+const SCALE_FLOOR = 0.75
+
+/** The graphics chip's name as the browser gives it (Adreno (TM) 610, Mali-G52 MC2, PowerVR Rogue GE8320...), or ''. */
+function gpuName(): string {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl')
+    if (!gl) return ''
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '')
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return name
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * How much a phone's graphics chip can draw, by its family and generation (and for Mali its core count, MCn):
+ * 0 a budget phone's, 1 a mid-range one's, 2 a flagship's; -1 when the name does not say.
+ */
+function gpuTier(name: string): number {
+  const n = name.toLowerCase()
+  let m = /adreno\D*(\d{3})/.exec(n)
+  if (m) {
+    const v = +m[1]
+    if (v >= 700) return v >= 730 ? 2 : 1
+    if (v >= 600) return v >= 640 ? 2 : v >= 616 ? 1 : 0
+    if (v >= 530) return 1
+    return 0
+  }
+  if (/immortalis|xclipse|apple/.test(n)) return 2
+  m = /mali-g(\d+)/.exec(n)
+  if (m) {
+    const g = +m[1]
+    const mc = +(/m[cp](\d+)/.exec(n)?.[1] ?? 0)
+    if (g >= 700) return 2
+    if (g >= 600) return g === 610 && mc >= 6 ? 2 : 1
+    if (g >= 300 && g < 400) return 0
+    if (g >= 78) return 2
+    if (g === 77) return mc >= 9 ? 2 : 1
+    if (g === 76) return mc >= 8 ? 1 : 0
+    if (g === 72) return mc >= 12 ? 1 : 0
+    if (g === 68) return 1
+    if (g === 57) return mc >= 3 ? 1 : 0
+    return 0
+  }
+  if (/mali|powervr|img bxm|img bxe|vivante|videocore/.test(n)) return 0
+  if (/tegra|nvidia/.test(n)) return 1
+  return -1
+}
+
 function pickQuality(): number {
   const nav = navigator as Navigator & { deviceMemory?: number }
   const cores = nav.hardwareConcurrency || 4
   const mem = nav.deviceMemory || 4
-  const phone = window.matchMedia('(pointer: coarse)').matches || Math.min(window.screen.width, window.screen.height) < 700
-  // Auto starts on High wherever it is likely to hold; the frame-rate governor steps down by itself if it does not.
-  // Browsers report memory in powers of two up to 8 (a 6 GB phone says 4).
-  if (phone) return cores >= 8 && mem >= 4 ? 2 : cores >= 6 && mem >= 3 ? 1 : 0
+  // On a phone the graphics chip decides: nearly every phone has eight cores, a budget one as much as a flagship.
+  // Browsers report memory in powers of two up to 8 (a 6 GB phone says 4). The frame-rate governor steps down by
+  // itself if a level does not hold.
+  if (PHONE) {
+    const tier = gpuTier(gpuName())
+    if (tier >= 0) return tier
+    return cores >= 8 && mem >= 8 ? 2 : cores >= 8 && mem >= 4 ? 1 : 0
+  }
   return cores >= 4 ? 2 : 1
 }
 
@@ -187,7 +250,7 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
     const r = rendRef.current
     const { w, h } = sizeRef.current
     if (!r) return
-    const dpr = Math.min(window.devicePixelRatio || 1, QUALITY[quality.current].dpr) * scale.current
+    const dpr = Math.min(window.devicePixelRatio || 1, PHONE ? PHONE_DPR[quality.current] : QUALITY[quality.current].dpr) * scale.current
     r.resize(w, h, dpr)
   }
 
@@ -741,9 +804,11 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
       save()
     }
     // The frame rate, judged as a player feels it: real frame intervals (not the step the game is clamped to)
-    // over two-second windows, against the screen's own rate (60, 90, 120 Hz, or a 30 Hz battery saver), by the
-    // middle frame and the slow ones. Too slow: the picture softens a step at a time, then (on Auto) the world is
-    // drawn at a lower level, as far as it takes. Comfortably quick for a while: back up, one step at a time.
+    // over two-second windows, against 60 frames a second (or a 30 Hz battery saver's rate), by the middle frame and
+    // the slow ones. A 90 or 120 Hz screen is not chased: holding 60 is the aim, and a sharp picture. Too slow: on
+    // Auto the world is drawn at a lower level first, at full sharpness; at the lowest level (or one the player
+    // chose) the picture softens a step at a time, never below SCALE_FLOOR. Comfortably quick for a while: back up,
+    // one step at a time.
     const p = perf.current
     const nowMs = p.last
     const iv = p.cur
@@ -770,28 +835,28 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
         // A faster rate is taken at once; a slower one (a 30 Hz battery saver) only once there is nothing left to
         // lower and the frames still sit exactly on it, so a device that merely manages 30 fps still gets help.
         const auto0 = sim.options.quality < 0
-        const floored = scale.current <= 0.61 && (!auto0 || quality.current === 0)
+        const floored = scale.current <= SCALE_FLOOR + 0.01 && (!auto0 || quality.current === 0)
         if (Math.abs(q10 - ref) < ref * 0.04 && (ref <= p.ref || (floored && p90 < q10 * 1.06))) p.ref = ref
-        const slow = med > p.ref * 1.15 || p90 > p.ref * 1.9
-        const quick = med < p.ref * 1.08 && p90 < p.ref * 1.4
+        const target = Math.max(p.ref, 1000 / 60)
+        const slow = med > target * 1.15 || p90 > target * 1.9
+        const quick = med < target * 1.08 && p90 < target * 1.4
         const auto = sim.options.quality < 0
         if (p.grace > 0) p.grace -= 2
         else if (slow) {
           p.good = 0
-          const floor = 0.6
-          if (scale.current > floor + 0.01) {
-            scale.current = Math.max(floor, scale.current - (med > p.ref * 1.8 ? 0.15 : 0.08))
+          if (auto && quality.current > 0) {
+            // Slow twice running: draw less world, at full sharpness. Programs are rebuilt, so wait a moment before
+            // judging again. That level failed here: it is not tried again this session.
+            if (++p.low >= 2) {
+              p.low = 0
+              p.changed = nowMs
+              p.ceil = quality.current - 1
+              setQuality(quality.current - 1)
+              p.grace = 4
+            }
+          } else if (scale.current > SCALE_FLOOR + 0.01) {
+            scale.current = Math.max(SCALE_FLOOR, scale.current - (med > target * 1.8 ? 0.1 : 0.05))
             applySize()
-          } else if (auto && quality.current > 0 && ++p.low >= 2) {
-            // Softest picture and still slow: draw less world. Programs are rebuilt, so wait a moment before judging again.
-            // That level failed here: it is not tried again this session.
-            p.low = 0
-            p.changed = nowMs
-            p.ceil = quality.current - 1
-            setQuality(quality.current - 1)
-            scale.current = 0.85
-            applySize()
-            p.grace = 4
           }
         } else if (quick) {
           p.low = 0
@@ -822,7 +887,18 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
     loopOn.current = true
     let raf = 0
     let last = performance.now()
+    let prev = last
+    let vsync = 1000 / 60
     const tick = (now: number): void => {
+      // The screen's own interval, smoothed. A phone whose screen refreshes 120 times a second or more draws every
+      // other refresh: a steady 60 frames a second for half the work, so it stays cooler and keeps its speed.
+      const raw = now - prev
+      prev = now
+      if (raw > 3 && raw < 50) vsync += (raw - vsync) * 0.05
+      if (PHONE && vsync < 9.6 && now - last < 12) {
+        raf = requestAnimationFrame(tick)
+        return
+      }
       // Seconds since the last frame, never more than a tenth: a long stall must not become one enormous step.
       const dt = Math.min((now - last) / 1000, 0.1)
       last = now
@@ -1057,7 +1133,7 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
         {fail === 'webgl' && (
           <Notice
             title="This phone cannot draw the game"
-            text="Driveverse needs 3D graphics (WebGL), which this phone's Android System WebView does not offer. Updating Android System WebView from the Play Store usually fixes it."
+            text="Wandercar needs 3D graphics (WebGL), which this phone's Android System WebView does not offer. Updating Android System WebView from the Play Store usually fixes it."
           />
         )}
         {fail === 'lost' && (

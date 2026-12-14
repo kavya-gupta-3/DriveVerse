@@ -1,6 +1,6 @@
 # Credits
 
-Driveverse's code, worlds, sounds and logo are its own. These parts are by others, used under their licences.
+Wandercar's code, worlds, sounds and logo are its own. These parts are by others, used under their licences.
 
 ## Car models
 

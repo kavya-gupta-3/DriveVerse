@@ -1,5 +1,5 @@
 /**
- * Driveverse's own platform layer: the few things the game needs from the
+ * Wandercar's own platform layer: the few things the game needs from the
  * device, with no shell around it.
  *
  *   settings   sound, vibration and accessibility, kept on the device
