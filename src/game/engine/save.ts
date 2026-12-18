@@ -126,8 +126,8 @@ export function readSave(raw: unknown, version: number): SaveData | null {
     tiltSens: Math.max(0, Math.min(100, Math.round(num(o.tiltSens, DEFAULT_OPTIONS.tiltSens)))),
     tspeed: TRAFFIC_SPEEDS.includes(num(o.tspeed, 0)) ? num(o.tspeed, 0) : 0,
     // A save from before the layouts steered by tilt with the pedals, or by the slider.
-    pad: PAD_LAYOUTS.find((k) => k === o.pad) ?? (o.tilt === true ? 'tilt' : 'pedals'),
-    hand: o.hand === 'right' ? 'right' : 'left',
+    pad: PAD_LAYOUTS.find((k) => k === o.pad) ?? (o.tilt === true ? 'tilt' : DEFAULT_OPTIONS.pad),
+    hand: o.hand === 'right' || o.hand === 'left' ? o.hand : DEFAULT_OPTIONS.hand,
     padSize: Math.max(0, Math.min(100, Math.round(num(o.padSize, DEFAULT_OPTIONS.padSize)))),
     padAlpha: Math.max(0, Math.min(100, Math.round(num(o.padAlpha, DEFAULT_OPTIONS.padAlpha)))),
     autoGas: o.autoGas === true,

@@ -12,7 +12,7 @@ import { openAdPrivacy, useAdPrivacyNeeded } from '../app/ads'
 import { canFullscreen, isNative, setFullscreen, useFullscreen, type Settings } from '../app/platform'
 import type { WorldSettings } from './engine/consts'
 import { TRAFFIC_SPEEDS } from './engine/save'
-import { type GameOptions, type GoalView, type HudHandle, type PadLayout, type PlaceView, type Toast, type UiAction } from './engine/types'
+import { DEFAULT_OPTIONS, type GameOptions, type GoalView, type HudHandle, type PadLayout, type PlaceView, type Toast, type UiAction } from './engine/types'
 import { REAL_CARS } from './engine/realcars'
 import { FACTORY, liveryChoices, PAINTS, PICKABLE_PAINTS, VEHICLES, vehicleStats, wornPaint, type Paint, type VehicleSpec } from './engine/vehicles'
 import type { Input } from './input'
@@ -35,8 +35,8 @@ const I_CAMERA = 'M4 8h3l2-3h6l2 3h3v11H4z M12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 
 const I_LIGHTS = 'M9 5a7 7 0 0 0 0 14h1V5z M14 8l6-2 M14 12h6 M14 16l6 2'
 const I_MAP = 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z M9 4v14 M15 6v14'
 const I_MENU = 'M4 7h16 M4 12h16 M4 17h16'
-const I_LEFT = 'M15 5l-7 7 7 7'
-const I_RIGHT = 'M9 5l7 7-7 7'
+const I_LEFT = 'M15.5 5l-7 7 7 7'
+const I_RIGHT = 'M8.5 5l7 7-7 7'
 const I_CLOSE = 'M6 6l12 12 M18 6L6 18'
 const I_LOCK = 'M7 11V8a5 5 0 0 1 10 0v3 M6 11h12v9H6z'
 const I_CLOCK = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3 2'
@@ -845,7 +845,7 @@ export function Menu(p: MenuProps) {
               <p>{line[tab]}</p>
             </div>
             {tab === 'controls' && p.touch && (
-              <button type="button" className="dvm__reset" onClick={() => p.onOption({ pad: 'pedals', tilt: false, hand: 'left', padSize: 50, padAlpha: 80, autoGas: false })}>
+              <button type="button" className="dvm__reset" onClick={() => p.onOption({ pad: DEFAULT_OPTIONS.pad, tilt: false, hand: DEFAULT_OPTIONS.hand, padSize: DEFAULT_OPTIONS.padSize, padAlpha: DEFAULT_OPTIONS.padAlpha, autoGas: false })}>
                 Usual controls
               </button>
             )}

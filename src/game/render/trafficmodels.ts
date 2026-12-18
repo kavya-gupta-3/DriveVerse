@@ -7,6 +7,8 @@
  * in the traffic.
  */
 import type { CarMesh, CarModel } from '../engine/types'
+import { VEHICLES } from '../engine/vehicles'
+import { roundWheel } from './wheelfix'
 
 let FILES: Record<string, string> = {}
 try {
@@ -49,13 +51,15 @@ export function parseTraffic(buf: ArrayBuffer): { id: string; model: CarModel } 
     const [vo, nv, io, ni] = h.meshes[k]
     return { vtx: bin.slice(vo, vo + nv * 24), idx: new Uint16Array(bin.slice(io, io + ni * 2)), nv }
   }
+  // Its wheels made round again, at the size of the hub height they are drawn at (wheelfix.ts).
+  const hubR = VEHICLES.find((v) => v.id === h.id)?.wheelR ?? 0
   return {
     id: h.id,
     model: {
       body: part('body'),
       bodyLow: part('bodyLow'),
-      wheel: part('wheel'),
-      wheelLow: part('wheelLow'),
+      wheel: roundWheel(part('wheel'), hubR, 28),
+      wheelLow: roundWheel(part('wheelLow'), hubR, 14),
       seams: Float32Array.from([99, 99, 99, 0, 0]),
       headlights: Float32Array.from(h.head),
       taillights: Float32Array.from(h.tail),

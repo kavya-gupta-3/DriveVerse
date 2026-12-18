@@ -67,7 +67,9 @@ export class Sim {
   readonly weather: Weather
   /** How dry the land under the player is: deserts mostly stay dry. */
   private dry = 0
-  readonly probe: PlayerProbe = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, speed: 0, halfLen: 2, halfWid: 1 }
+  readonly probe: PlayerProbe = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, speed: 0, halfLen: 2, halfWid: 1, horn: false, siren: false }
+  /** The player is holding the horn (set by the game each frame before step()). */
+  horn = false
   /** Simulation clock, seconds. It only runs while the game does. */
   time = 0
   /** Time of day, hours. */
@@ -180,6 +182,8 @@ export class Sim {
     p.vx = car.vel[0]
     p.vz = car.vel[2]
     p.speed = car.speed
+    p.horn = this.horn && this.mode === 'drive'
+    p.siren = p.horn && car.spec.livery === 'police'
     this.parkT -= dt
     if (this.parkT <= 0 && this.tiles) {
       // Only the parked cars the player could touch soon are taken up; the renderer draws the rest from the tiles.

@@ -65,7 +65,7 @@ export interface HomeProps {
   clock: 'cycle' | 'day' | 'sunset' | 'night'
   onQuality: (q: number) => void
   onClock: (c: 'cycle' | 'day' | 'sunset' | 'night') => void
-  /** First visit: nothing played yet. */
+  /** First visit: nothing played yet. Its first drive starts on the new-world page. */
   fresh: boolean
 }
 
@@ -182,13 +182,17 @@ export function Home(p: HomeProps) {
             <Glyph d="M15 5l-7 7 7 7" />
           </button>
           <div className="dvhome__headtext">
-            <h2>New world</h2>
-            <p className="dvhome__note">Replaces the world you are in and its places. Cars, paints, goals and time played are kept.</p>
+            <h2>{p.fresh ? 'Make your world' : 'New world'}</h2>
+            <p className="dvhome__note">
+              {p.fresh
+                ? 'Choose its roads, towns, hills and landscapes. You can make another one any time from the title screen.'
+                : 'Replaces the world you are in and its places. Cars, paints, goals and time played are kept.'}
+            </p>
           </div>
           <div className="dvhome__actions">
-            <button type="button" className="dvhome__btn" onClick={() => setPage('title')}>Cancel</button>
+            <button type="button" className="dvhome__btn" onClick={() => setPage('title')}>{p.fresh ? 'Back' : 'Cancel'}</button>
             <button type="button" ref={first} className="dvhome__btn dvhome__btn--go" disabled={climates === 0} onClick={() => p.onNewWorld(seedOf(seedText), w)}>
-              <Glyph d={I_GLOBE} />Make this world
+              {p.fresh ? <><Glyph d={I_PLAY} fill />Start driving</> : <><Glyph d={I_GLOBE} />Make this world</>}
             </button>
           </div>
         </div>
@@ -240,10 +244,11 @@ export function Home(p: HomeProps) {
         <p className="dvhome__tag">{tip}</p>
       </div>
       <div className="dvhome__menu">
-        <button type="button" ref={first} className="dvhome__drive" onClick={p.onContinue}>
+        {/* The first drive starts by making the world: nobody is dropped into one they did not choose. */}
+        <button type="button" ref={first} className="dvhome__drive" onClick={p.fresh ? () => setPage('create') : p.onContinue}>
           <span className="dvhome__drivelabel"><Glyph d={I_PLAY} fill />{p.fresh ? 'Start driving' : 'Drive'}</span>
           <small>
-            {p.fresh ? 'Pick a car in the garage, then the world is yours' : `${played} driven · ${p.places} ${p.places === 1 ? 'place' : 'places'} found · World ${p.seed}`}
+            {p.fresh ? 'Make your own world, then pick a car in the garage' : `${played} driven · ${p.places} ${p.places === 1 ? 'place' : 'places'} found · World ${p.seed}`}
           </small>
         </button>
         <div className="dvhome__row">

@@ -606,6 +606,7 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
       if (presses & P_INTERACT && sim.pad) act('garage')
     }
 
+    sim.horn = input.horn
     sim.step(dt, input.drive, running)
     boostEase.current += ((sim.car.boosting && running ? 1 : 0) - boostEase.current) * (1 - Math.exp(-dt * 8))
     const car = sim.car
@@ -1116,7 +1117,7 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
     setPanel(null)
     warp()
     save()
-    toast('A new world.', 'good')
+    if (sim.started) toast('A new world.', 'good')
   }
 
   return (
@@ -1155,10 +1156,11 @@ export default function Driveverse({ onReady, onProgress }: DriveverseProps) {
                 accent={ACCENT}
                 onContinue={leaveHome}
                 onNewWorld={(seed, world) => {
+                  const first = !sim.started
                   newWorld(seed, world)
                   leaveHome()
-                  // A break in play while the new world loads (Android app only).
-                  adBreak()
+                  // A break in play while the new world loads (Android app only); never before the first drive.
+                  if (!first) adBreak()
                 }}
                 onSettings={() => setPanel('menu', 'settings')}
                 onCredits={() => setPanel('menu', 'credits')}

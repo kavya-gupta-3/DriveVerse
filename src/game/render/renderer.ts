@@ -816,7 +816,7 @@ export class Renderer implements WorldRenderer {
   private weatherLight(wv: FrameView['weather']): void {
     const env = this.env
     const c = wv.cloud
-    if (c < 0.01 && wv.flash < 0.01) return
+    if (c < 0.01 && wv.flash < 0.01 && wv.fog < 0.01) return
     const grey = (a: Float32Array, keep: number, scale: number): void => {
       const l = 0.3 * a[0] + 0.59 * a[1] + 0.11 * a[2]
       for (let k = 0; k < 3; k++) a[k] = (a[k] * keep + l * (1 - keep)) * scale
@@ -833,6 +833,16 @@ export class Renderer implements WorldRenderer {
     grey(env.zenith, 1 - 0.8 * c, sky)
     grey(env.horizon, 1 - 0.75 * c, sky + 0.06)
     grey(env.fog, 1 - 0.75 * c, sky + 0.06)
+    // Thick fog: the sky itself turns the fog's pale grey, so the world fades into it and not into blue.
+    const f = wv.fog * wv.fog
+    if (f > 0.001) {
+      const g = (0.3 * env.horizon[0] + 0.59 * env.horizon[1] + 0.11 * env.horizon[2]) * 1.04
+      for (let k = 0; k < 3; k++) {
+        env.zenith[k] += (g - env.zenith[k]) * 0.92 * f
+        env.horizon[k] += (g - env.horizon[k]) * 0.92 * f
+        env.fog[k] += (g - env.fog[k]) * 0.92 * f
+      }
+    }
     if (wv.flash > 0.01) {
       const f = wv.flash * (0.35 + 0.65 * env.night)
       for (let k = 0; k < 3; k++) {
@@ -871,8 +881,8 @@ export class Renderer implements WorldRenderer {
       u.glowCol[2] = 0.012
       u.sunDisc.fill(0)
     }
-    // Behind cloud the sun's disc and glow, the moon and the stars fade away.
-    const clear = 1 - 0.96 * wv.cloud
+    // Behind cloud (and in a thick fog) the sun's disc and glow, the moon and the stars fade away.
+    const clear = (1 - 0.96 * wv.cloud) * (1 - 0.95 * wv.fog * wv.fog)
     for (let k = 0; k < 3; k++) {
       u.glowCol[k] *= clear
       u.sunDisc[k] *= clear * clear
@@ -887,8 +897,8 @@ export class Renderer implements WorldRenderer {
     const E = this.fogEnd
     const a = 0.0003
     const total = 4.2
-    // Rain and fog close the distance right down.
-    u.fogP[0] = a * (1 + 9 * wv.fog + 3.5 * wv.rain)
+    // Rain and fog close the distance right down; a real fog (weather Fog, near 1) to a hundred metres or so.
+    u.fogP[0] = a * (1 + 9 * wv.fog + 3.5 * wv.rain) + 0.018 * wv.fog * wv.fog * wv.fog
     u.fogP[1] = Math.cbrt(Math.max(0.5, total - E * a)) / E
     u.fogP[2] = env.night
     u.fogP[3] = env.exposure * (v.highContrast ? 1 + 0.35 * env.night : 1)
@@ -962,7 +972,7 @@ export class Renderer implements WorldRenderer {
     u.weather[0] = wv.wet
     u.weather[1] = wv.rain
     u.weather[2] = wv.flash
-    u.cloud[3] = env.night * 0.9 * (1 - wv.cloud)
+    u.cloud[3] = env.night * 0.9 * (1 - wv.cloud) * (1 - wv.fog * wv.fog)
     const sc = env.sunColor
     const as = env.ambSky
     const ag = env.ambGround
@@ -973,6 +983,12 @@ export class Renderer implements WorldRenderer {
     u.cloudDark[0] = as[0] * 0.6 + ag[0] * 0.4
     u.cloudDark[1] = as[1] * 0.6 + ag[1] * 0.4
     u.cloudDark[2] = as[2] * 0.6 + ag[2] * 0.4
+    // In a thick fog the clouds are lost in it.
+    const lost = 0.92 * wv.fog * wv.fog
+    for (let k = 0; k < 3; k++) {
+      u.cloudLit[k] += (env.horizon[k] - u.cloudLit[k]) * lost
+      u.cloudDark[k] += (env.horizon[k] - u.cloudDark[k]) * lost
+    }
 
     // Ripples scroll in two directions.
     u.rip[0] = tm * 0.011

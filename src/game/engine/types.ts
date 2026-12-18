@@ -315,6 +315,9 @@ export interface PlayerProbe {
   speed: number
   halfLen: number
   halfWid: number
+  /** The horn is sounding (traffic ahead lets the player by), and whether it is a police car's siren. */
+  horn: boolean
+  siren: boolean
 }
 
 /**
@@ -839,8 +842,8 @@ export interface WeatherView {
 }
 
 export const DEFAULT_OPTIONS: GameOptions = {
-  units: 'kmh', camera: 0, traffic: 50, parked: 100, clock: 'cycle', quality: -1, leftHand: false, feel: 0, steer: 1, view: 1, wheel: true, map: 1, pace: 1, weather: 'change', layers: 7, nitro: true, tilt: false, tiltSens: 50, tspeed: 0,
-  pad: 'pedals', hand: 'left', padSize: 50, padAlpha: 80, autoGas: false,
+  units: 'kmh', camera: 0, traffic: 50, parked: 25, clock: 'cycle', quality: -1, leftHand: false, feel: 0, steer: 1, view: 1, wheel: true, map: 1, pace: 1, weather: 'change', layers: 7, nitro: true, tilt: false, tiltSens: 50, tspeed: 0,
+  pad: 'arrows', hand: 'right', padSize: 50, padAlpha: 80, autoGas: false,
 }
 
 /** Things the HUD's buttons ask the game to do. */

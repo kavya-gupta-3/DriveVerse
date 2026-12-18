@@ -149,7 +149,8 @@ export interface WorldSettings {
   superHw: number
 }
 
-export const DEFAULT_WORLD: WorldSettings = { roads: 1, off: [], towns: 1, hills: 1, size: 1, superHw: 1 }
+/** A new world's settings, unless the player picks others: wide roads (a save that does not say keeps 1, see cleanWorld). */
+export const DEFAULT_WORLD: WorldSettings = { roads: 1.25, off: [], towns: 1, hills: 1, size: 1, superHw: 1 }
 
 /** The road widths a new world offers, narrowest first. */
 export const ROAD_WIDTHS: [number, string][] = [[1, 'Normal'], [1.25, 'Wide'], [1.6, 'Very wide'], [2, 'Extra wide']]

@@ -25,9 +25,17 @@
  *   returns to the outer lane once it has passed.
  * - Its acceleration changes no faster than a driver's foot moves (unless it
  *   must stop for something), so speed changes are smooth.
- * - It lets the player by: a car with the player close behind for a moment
- *   moves over to the outer lane where there is one, or else pulls toward the
- *   verge and eases off, so the player can pass.
+ * - It lets the player by on a road with one lane each way: with the player
+ *   close behind for a moment, or at the sound of the player's horn, it eases
+ *   toward the verge and slows. It glides over gently, only as it rolls along
+ *   (a lorry or a bus slower still), so its nose never jerks round. On a road
+ *   with more lanes the player can pass in another, so there only the horn
+ *   asks a car to move over, a whole lane. A police car's siren asks every car
+ *   ahead going the same way.
+ * - It gets round a hold-up: something standing in its lane (the player, a
+ *   knocked car, cars stopped behind them) is passed on the other side of a
+ *   one-lane road once that side is clear far enough ahead, or by changing lane
+ *   where there are more. A knocked car that comes to rest by a road drives on.
  * New cars are set down evenly along the roads round the player (by length, so
  * the open road gets its share, not only the towns), out of the player's
  * sight: behind or beside, or ahead beyond FADE_D; they dissolve into view.
@@ -113,6 +121,38 @@ interface Car extends TrafficCar {
   backT: number
   give: number
   giveV: number
+  /** The pull toward the verge actually made this step (none while the car stands), per second. */
+  giveE: number
+  /** The player sounded the horn at this car: seconds the request lasts, and how long since it was heard. */
+  ask: number
+  askT: number
+  /** Getting round a hold-up by the other side of a one-lane road: 0 not, 1 out and past it, 2 back in. */
+  around: number
+  /** Metres along this piece where the hold-up's back is, and where this car is clear past it. */
+  aroundS0: number
+  aroundEnd: number
+  /** How far out (m) the car must be before it may come level with the hold-up. */
+  aroundW: number
+  /** Seconds before it tries again, after calling one off. */
+  aroundT: number
+  /**
+   * Seconds it has waited at the front of a hold-up for the other side to clear (0 when not), and how far it has to
+   * go round: drivers coming the other way see it and most stop well short to let it out.
+   */
+  want: number
+  wantPass: number
+  /** Out round a hold-up and at its end, but no room yet to pull back in: it waits out there. */
+  outHold: boolean
+  /** Seconds this car has stood to let such a one out, on this piece of road (after a while it drives on). */
+  politeT: number
+  /** Knocked and at rest: seconds so far; and whether it was driving before (a parked car stays put). */
+  restT: number
+  drove: boolean
+  /** Back on the road after a knock: how far its heading still is from the road's (it eases out as it drives off). */
+  yawOff: number
+  /** The way the road runs at the car, in its direction of travel (unit; its nose may point off it, changing lane). */
+  rdx: number
+  rdz: number
   /** Let go in sight (nowhere to drive on): it fades out where it stands, then is gone. */
   leaving: boolean
 }
@@ -192,6 +232,8 @@ export class Traffic implements TrafficWorld {
   private locks = new Map<number, Lock>()
   private parked = new Map<number, number>()
   private knockedSlots = new Set<number>()
+  /** The widest half-width in the hold-up last measured by passLength(). */
+  private passHalfW = 1
   private nextId = 1
   /** Seconds left of filling the roads anew (just started, or the player moved far at once): cars may be set down nearer. */
   private warm = 3
@@ -218,11 +260,15 @@ export class Traffic implements TrafficWorld {
   private readonly nB: Near = { gap: Infinity, v: 0, car: null, player: false }
   private readonly nC: Near = { gap: Infinity, v: 0, car: null, player: false }
   private readonly nD: Near = { gap: Infinity, v: 0, car: null, player: false }
+  private readonly nE: Near = { gap: Infinity, v: 0, car: null, player: false }
   /** The player on a car's open road this step: metres along it (in the car's direction) and across, or NaN. */
   /** The pieces a car drives next (see route()). */
   private readonly hops: Hop[] = Array.from({ length: 10 }, () => ({ kind: 0, edge: null, st: null, dir: 1, at: 0, lanes: 1 }))
   private pS = NaN
   private pOff = 0
+  /** What locate() found. */
+  private qS = 0
+  private qOff = 0
   /** Each super highway's full-width stretch (see fullOf()). */
   private fulls = new WeakMap<Edge, [number, number]>()
   /** The player's place, kept for the searches. */
@@ -249,6 +295,7 @@ export class Traffic implements TrafficWorld {
         halfLen: 2.2, halfWid: 0.9, mass: 1400, wheelR: 0.33, centreZ: 0, hornT: 0,
         acc: 0, aMax: 2, bComf: 2.5, headway: 1.3, s0: 2.2, aLat: 3, lcT: 1, lcHold: 0, endV: 16, heavy: false, lanesEnd: 1, endLay: null,
         fade: 1, wob: 0, backT: 0, give: 0, giveV: 0, leaving: false,
+        giveE: 0, ask: 0, askT: 0, around: 0, aroundS0: 0, aroundEnd: 0, aroundW: 2, aroundT: 0, want: 0, wantPass: 0, outHold: false, politeT: 0, restT: 0, drove: false, yawOff: 0, rdx: 0, rdz: -1,
       })
     }
     // A weighted list of what turns up on the road, and the small cars that park at the kerb.
@@ -301,8 +348,10 @@ export class Traffic implements TrafficWorld {
     if (c.kind === 0) v = this.openSpeed(c.edge ? c.edge.cls : 1)
     else if (c.st && c.lay && c.turn === 0 && !this.playerIn(c.lay)) v = this.streetSpeed(c.lay, c.st, c.dir)
     else v = Math.min(SPEED_LIMIT[c.st ? c.st.cls : 1], 16)
-    // Letting the player by: easing off.
-    if (c.give > 0) v *= 1 - 0.28 * c.give
+    // Letting the player by: easing off (more for the horn).
+    if (c.give > 0) v *= 1 - (c.ask > 0 ? 0.42 : 0.28) * c.give
+    // Round a hold-up on the wrong side of the road: carefully.
+    if (c.around > 0) v = Math.min(v, c.heavy ? 6.5 : 9)
     // Buses and lorries keep to about 90 km/h whatever the others do (110 when the traffic runs fast).
     return c.heavy ? Math.min(v, this.quick ? 30 : 25) : v
   }
@@ -397,6 +446,17 @@ export class Traffic implements TrafficWorld {
     c.backT = 0
     c.give = 0
     c.giveV = 0
+    c.giveE = 0
+    c.ask = 0
+    c.askT = 0
+    c.around = 0
+    c.aroundT = 0
+    c.want = 0
+    c.outHold = false
+    c.politeT = 0
+    c.restT = 0
+    c.drove = false
+    c.yawOff = 0
     // Most keep a little to the verge side of their lane's middle, a few nearer the line.
     c.wob = (this.rng.next() - 0.3) * 0.13
   }
@@ -426,9 +486,11 @@ export class Traffic implements TrafficWorld {
       c.z = e.pz[k] + (e.pz[k + 1] - e.pz[k]) * t + tx * off
       c.y = e.ph[k] + (e.ph[k + 1] - e.ph[k]) * t
       // The heading follows the way the car is really going: along the road, and across it while changing lane.
-      const across = this.side * (c.latE + GIVE_L * c.giveV) * w
       const vf = Math.max(c.speed, 1)
-      c.yaw = Math.atan2(-(tx * vf - tz * across), -(tz * vf + tx * across))
+      const across = this.across(c, (c.latE + GIVE_L * c.giveE) * w, vf)
+      c.yaw = Math.atan2(-(tx * vf - tz * across), -(tz * vf + tx * across)) + c.yawOff
+      c.rdx = tx
+      c.rdz = tz
       c.pitch = Math.atan2((e.ph[k + 1] - e.ph[k]) * c.dir, e.step)
     } else if (c.kind === 1 && c.st && c.lay) {
       const st = c.st
@@ -437,16 +499,20 @@ export class Traffic implements TrafficWorld {
       const w = LANE_W[st.cls] * this.gen.roadScale
       // (beside the median, where a super highway runs on through the node)
       const off = this.side * (st.med + (c.lat + 0.5 + c.wob + GIVE_L * 0.75 * c.give) * w)
-      const across = this.side * (c.latE + GIVE_L * 0.75 * c.giveV) * w
       const vf = Math.max(c.speed, 1)
+      const across = this.across(c, (c.latE + GIVE_L * 0.75 * c.giveE) * w, vf)
       if (st.axis === 0) {
         c.x = nd.x + along
         c.z = nd.z + st.c + c.dir * off
-        c.yaw = Math.atan2(-c.dir * vf, -c.dir * across)
+        c.yaw = Math.atan2(-c.dir * vf, -c.dir * across) + c.yawOff
+        c.rdx = c.dir
+        c.rdz = 0
       } else {
         c.x = nd.x + st.c - c.dir * off
         c.z = nd.z + along
-        c.yaw = Math.atan2(c.dir * across, -c.dir * vf)
+        c.yaw = Math.atan2(c.dir * across, -c.dir * vf) + c.yawOff
+        c.rdx = 0
+        c.rdz = c.dir
       }
       c.y = nd.h
       c.pitch = 0
@@ -463,7 +529,12 @@ export class Traffic implements TrafficWorld {
       c.z = m * m * c.az + 2 * m * t * c.bz + t * t * c.cz
       const dx = 2 * m * (c.bx - c.ax) + 2 * t * (c.cx - c.bx)
       const dz = 2 * m * (c.bz - c.az) + 2 * t * (c.cz - c.bz)
-      if (dx * dx + dz * dz > 1e-6) c.yaw = Math.atan2(-dx, -dz)
+      if (dx * dx + dz * dz > 1e-6) {
+        c.yaw = Math.atan2(-dx, -dz) + c.yawOff
+        const l = Math.hypot(dx, dz)
+        c.rdx = dx / l
+        c.rdz = dz / l
+      }
       c.y = c.lay.info.h
       c.pitch = 0
     }
@@ -483,6 +554,15 @@ export class Traffic implements TrafficWorld {
     const nd = L.info
     const e = st.axis === 0 ? this.gen.edge(dir > 0 ? nd.i : nd.i - 1, nd.j, 0) : this.gen.edge(nd.i, dir > 0 ? nd.j : nd.j - 1, 1)
     return !e || e.cls === CLS_DIRT
+  }
+
+  /**
+   * A car's sideways speed (m/s, signed for the side traffic keeps to) as its heading shows it: never angled more
+   * than a driver would at this speed, a lorry or a bus less, so a long body does not swing round its middle.
+   */
+  private across(c: Car, a: number, vf: number): number {
+    const lim = vf * (c.heavy ? 0.14 : 0.27)
+    return this.side * (a > lim ? lim : a < -lim ? -lim : a)
   }
 
   private onStreet(c: Car, L: Layout, st: Street, dir: number, s: number): void {
@@ -531,6 +611,16 @@ export class Traffic implements TrafficWorld {
   /** Moves a car on to its next piece of road. False when it has nowhere to go. */
   private next(c: Car, carry: number): boolean {
     const gen = this.gen
+    // (it is planned to end well inside the piece; should a car still be out at its end, it is back in its lane)
+    if (c.around !== 0) {
+      c.around = 0
+      c.lat = c.lane
+      c.latV = 0
+      c.latE = 0
+    }
+    c.want = 0
+    c.outHold = false
+    c.politeT = 0
     if (c.kind === 0 && c.edge) {
       const e = c.edge
       // Which node are we arriving at, and through which of its arms?
@@ -645,6 +735,8 @@ export class Traffic implements TrafficWorld {
     this.lastZ = p.z
     if (this.warm > 0) this.warm -= dt
     let moving = 0
+    // The player's horn: the car just ahead in the player's way is asked to let the player by.
+    if (p.horn) this.hear(p, fx, fz)
     for (let i = 0; i < POOL; i++) {
       const c = cars[i]
       if (!c.active) continue
@@ -671,6 +763,14 @@ export class Traffic implements TrafficWorld {
       if (c.fade < 1) c.fade = Math.min(1, c.fade + dt / 1.1)
       if (c.mode === TC_KNOCKED) {
         this.slide(c, dt)
+        // A driver knocked off their line gathers themselves once the car is still, then drives on from the road it is by.
+        if (c.drove && Math.hypot(c.vx, c.vz) < 0.3 && Math.abs(c.yawRate) < 0.25) c.restT += dt
+        else if (c.restT > 0) c.restT = 0
+        else c.restT += dt
+        if (c.restT > 2.2 + (c.id % 7) * 0.25 && this.rejoin(c)) {
+          moving++
+          continue
+        }
         if (c.life > 45 || (c.life > 5 && far > 4900 && Math.abs(c.speed) < 0.5)) this.retire(c)
         continue
       }
@@ -786,10 +886,22 @@ export class Traffic implements TrafficWorld {
     this.pS = NaN
     if (c.kind === 0 && c.edge) this.findPlayer(c)
 
-    // The car ahead in our lane, and the lanes beside us on a multi-lane road.
+    // The car ahead in our lane, and the lanes beside us on a multi-lane road. Getting round a hold-up: in the lane
+    // the car is going for, the other side of the road on the way out and past, its own on the way back.
     const ahead = this.nA
-    this.ahead(c, c.lat, ahead)
-    let target = this.idm(c, v, v0, ahead.gap, ahead.v, ahead.car ? ahead.car.acc : 0)
+    const nLanes = this.lanesHere(c)
+    this.ahead(c, c.around === 1 ? -1 : c.around === 2 ? c.lane : c.lat, ahead)
+    if (c.aroundT > 0) c.aroundT -= dt
+    if (c.around !== 0 || c.speed > 1.5) c.want = 0
+    if (c.around === 0) this.tryAround(c, ahead, nLanes)
+    else this.keepAround(c, ahead)
+    // Behind something standing in the road (not a queue at the lights): stop with room to pull out round it.
+    const room = c.around === 0 && this.blocking(c, ahead) > 0 ? (c.heavy ? 6 : 3.5) : 0
+    let gapE = Math.max(0.1, ahead.gap - room)
+    // Out round a hold-up and level with it: someone coming the other way (slowing for us) is no reason to stop
+    // short if there is room to be past and back in before them.
+    if (c.around === 1 && c.s + c.halfLen > c.aroundS0 + 1 && (ahead.player || (ahead.car !== null && this.facing(c, ahead.car))) && ahead.gap > c.aroundEnd - c.s + 3) gapE = Infinity
+    let target = this.idm(c, v, v0, gapE, ahead.v, ahead.car ? ahead.car.acc : 0)
     // Zip: in the lane beside a super highway's third lane, near where that ends, leave room ahead for a car
     // waiting at its end to come in.
     if (c.kind === 0 && c.edge && c.edge.sw && c.lane === LANES[c.edge.cls] - 1 && Math.abs(c.lat - c.lane) < 0.3) {
@@ -814,6 +926,15 @@ export class Traffic implements TrafficWorld {
     if (need > c.bComf * 0.55) target = Math.min(target, -need)
     // Coming up to that point: ease off the throttle first, so the change from pulling to braking is gentle.
     else if (need > c.bComf * 0.3 && target > 0) target *= (c.bComf * 0.55 - need) / (c.bComf * 0.25)
+    // Pulling out round a hold-up: no nearer its back than the car could stop for, until it is far enough out to clear
+    // it; and the same pulling back in behind it, having called it off.
+    if ((c.around === 1 && -(c.lat - c.lane) * this.laneW(c) < c.aroundW) || (c.around === 2 && c.s + c.halfLen < c.aroundS0 + 0.5)) {
+      const left = c.aroundS0 - (c.s + c.halfLen) - 0.6
+      const vCap = Math.sqrt(2 * 2.2 * Math.max(0, left))
+      target = Math.min(target, v > vCap ? -2.5 : (vCap - v) * 1.5)
+    }
+    // Out there with no room yet to pull back in: wait.
+    if (c.around === 1 && c.outHold) target = Math.min(target, -Math.min(3, v * 1.5 + 0.2))
     const fast = this.fastHere(c)
     const hard = fast ? -11 : -8
     if (target < hard) target = hard
@@ -827,7 +948,7 @@ export class Traffic implements TrafficWorld {
       c.acc += clamp(target - c.acc, -jerk, jerk * 2.5)
     }
     let nv = v + c.acc * dt
-    if (nv < 0 || (ahead.gap < 0.6 && nv < 0.25) || (Math.min(stop, endD) < 0.15 && nv < 0.5)) {
+    if (nv < 0 || (gapE < 0.6 && nv < 0.25) || (Math.min(stop, endD) < 0.15 && nv < 0.5)) {
       nv = 0
       if (c.acc < 0) c.acc = 0
     }
@@ -836,6 +957,7 @@ export class Traffic implements TrafficWorld {
 
     if (nv < 0.3) {
       c.wait += dt
+      if (ahead.car !== null && ahead.car.want > 0 && this.facing(c, ahead.car)) c.politeT += dt
       if (ahead.player && ahead.gap < 8) {
         c.hornT += dt
         if (c.hornT > 4) {
@@ -849,19 +971,33 @@ export class Traffic implements TrafficWorld {
       c.hornT = 0
     }
 
-    // The player close behind, wanting by: after a moment, make room (see lanes() and limit()).
+    // The player close behind wanting by, or sounding the horn at us: after a moment, make room (and see limit()).
     const pb = c.kind === 2 ? Infinity : this.playerBehind(c)
     if (pb < 26 + 1.1 * this.pv && this.pv > 2.5 && (this.pv > v - 0.5 || pb < 9)) c.backT += dt
     else c.backT = Math.max(0, c.backT - 2 * dt)
-    const nLanes = this.lanesHere(c)
-    // One lane each way: toward the verge and easing off. Where there are more, the outer lane is the way (lanes()).
-    const giveTo = c.backT > 1.1 && c.kind !== 2 && (nLanes === 1 || c.lane === nLanes - 1) && c.turn === 0 ? 1 : 0
-    const was = c.give
-    c.give = clamp(c.give + clamp(giveTo - c.give, -dt * 0.55, dt * 0.45), 0, 1)
-    c.giveV = (c.give - was) / dt
+    if (c.ask > 0) {
+      c.ask -= dt
+      c.askT += dt
+    } else c.askT = 0
+    // (a moment to hear it and react)
+    const asked = c.ask > 0 && c.askT > 0.5
+    // One lane each way: toward the verge, easing off. Where there are more the player can pass in another lane;
+    // there only the horn moves a car over, a whole lane (lanes()).
+    const giveTo = (c.backT > 1.1 || asked) && nLanes === 1 && c.kind !== 2 && c.turn === 0 && c.around === 0 ? 1 : 0
+    this.ease(c, giveTo, v, dt)
 
     // Lanes: weigh a change now and then, and glide toward the lane chosen.
     this.lanes(c, dt, v0)
+    // Indicators: out round a hold-up, back in after it, toward the verge letting the player by.
+    if (c.around === 1) c.signal = -this.side
+    else if (c.around === 2) c.signal = this.side
+    else if (giveTo === 1 && c.give > 0.03) c.signal = this.side
+    // Back on the road after a knock: the nose comes round to the road's way as the car drives off.
+    if (c.yawOff !== 0) {
+      c.yawOff *= Math.exp(-(nv * dt) / (c.heavy ? 7 : 4))
+      if (Math.abs(c.yawOff) < 0.002) c.yawOff = 0
+    }
+    if (c.hazard && nv > 6) c.hazard = false
 
     const prevYaw = c.yaw
     c.s += nv * dt
@@ -949,31 +1085,43 @@ export class Traffic implements TrafficWorld {
 
   /** Finds the player on a car's open road: metres along it (in the car's direction) and across, into pS and pOff; NaN if not near it. */
   private findPlayer(c: Car): void {
+    if (this.locate(c, this.px, this.pz, 420)) {
+      this.pS = this.qS
+      this.pOff = this.qOff
+    }
+  }
+
+  /**
+   * Where a point is on car `c`'s open road, within `reach` metres of the car: how far along it (as `s` is measured,
+   * in the car's direction) into qS, and across it (toward the car's own side, from the median's edge) into qOff.
+   * False if it is farther, or off the road.
+   */
+  private locate(c: Car, x: number, z: number, reach: number): boolean {
     const e = c.edge as Edge
-    const dx0 = this.px - c.x
-    const dz0 = this.pz - c.z
-    if (dx0 * dx0 + dz0 * dz0 > 420 * 420) return
+    const dx0 = x - c.x
+    const dz0 = z - c.z
+    if (dx0 * dx0 + dz0 * dz0 > reach * reach) return false
     const sp = c.dir > 0 ? c.s : c.len - c.s
     const kc = Math.floor(sp / e.step)
-    // Look along the road on either side of the car for the sample nearest the player.
+    // Look along the road on either side of the car for the sample nearest the point.
     let best = Infinity
     let bk = -1
-    const span = Math.ceil(430 / e.step)
+    const span = Math.ceil((reach + 10) / e.step)
     const lo = Math.max(0, kc - span)
     const hi = Math.min(e.n - 2, kc + span)
     for (let k = lo; k <= hi; k += 2) {
-      const dx = this.px - e.px[k]
-      const dz = this.pz - e.pz[k]
+      const dx = x - e.px[k]
+      const dz = z - e.pz[k]
       const d = dx * dx + dz * dz
       if (d < best) {
         best = d
         bk = k
       }
     }
-    if (bk < 0) return
+    if (bk < 0) return false
     for (let k = Math.max(0, bk - 2); k <= Math.min(e.n - 2, bk + 2); k++) {
-      const dx = this.px - e.px[k]
-      const dz = this.pz - e.pz[k]
+      const dx = x - e.px[k]
+      const dz = z - e.pz[k]
       const d = dx * dx + dz * dz
       if (d < best) {
         best = d
@@ -981,18 +1129,18 @@ export class Traffic implements TrafficWorld {
       }
     }
     // Off the road altogether: not in anyone's lane.
-    if (best > 30 * 30) return
+    if (best > 30 * 30) return false
     const tx = e.px[bk + 1] - e.px[bk]
     const tz = e.pz[bk + 1] - e.pz[bk]
     const l = Math.hypot(tx, tz) || 1
-    const dx = this.px - e.px[bk]
-    const dz = this.pz - e.pz[bk]
+    const dx = x - e.px[bk]
+    const dz = z - e.pz[bk]
     const along = (dx * tx + dz * tz) / l
     const across = (dx * -tz + dz * tx) / l
     const spP = bk * e.step + along
-    this.pS = c.dir > 0 ? spP - sp + c.s : sp - spP + c.s
-    // Across, measured toward the car's own side of the road, from the median's edge on a super highway.
-    this.pOff = across * c.dir * this.side - medAt(e, bk, Math.min(1, Math.max(0, along / l)))
+    this.qS = c.dir > 0 ? spP - sp + c.s : sp - spP + c.s
+    this.qOff = across * c.dir * this.side - medAt(e, bk, Math.min(1, Math.max(0, along / l)))
+    return true
   }
 
   /**
@@ -1116,6 +1264,10 @@ export class Traffic implements TrafficWorld {
     // The pieces we drive next, as far as a firm stop needs: cars on them by distance along the way.
     const nh = this.route(c, full)
     const hops = this.hops
+    // Out round a hold-up: where our own lane is, toward the middle of the road from us (m).
+    const passing = c.around === 1
+    const wl = passing ? this.laneW(c) : 0
+    const home = (c.lat - c.lane) * wl
     for (let i = 0; i < POOL; i++) {
       const o = cars[i]
       if (o === c || !o.active) continue
@@ -1158,6 +1310,16 @@ export class Traffic implements TrafficWorld {
       if (o.mode === TC_DRIVE && c.kind !== 2 && o.kind === c.kind && o.dir === c.dir && (c.kind === 0 ? o.edge === c.edge : o.st === c.st)) {
         // On our piece: by distance along it, in our lane (or moving into it).
         const ds = o.s - c.s
+        // One behind us out round the hold-up we stand in keeps the place it will pull back into: we hold back from it.
+        if (ds <= 0 && o.around === 1 && c.around === 0 && c.kind === 0 && Math.abs(o.lane - lat) < 0.45) {
+          const g = o.aroundEnd - o.halfLen - 1.5 - c.s - c.halfLen
+          if (g > -0.5 && g < out.gap) {
+            out.gap = Math.max(0.1, g)
+            out.v = 0
+            out.car = o
+            out.player = false
+          }
+        }
         if (ds <= 0) continue
         if (Math.abs(o.lat - lat) > 0.72 && Math.abs(o.lane - lat) > 0.45) continue
         const g = ds - c.halfLen - o.halfLen
@@ -1169,18 +1331,64 @@ export class Traffic implements TrafficWorld {
         }
         continue
       }
+      if (o.mode === TC_DRIVE && c.kind === 0 && o.kind === 0 && o.edge === c.edge && o.dir !== c.dir) {
+        // On our piece, coming the other way: measured along the road (round its bends). Only in our way if it is in
+        // the lane we drive in (out round a hold-up, its or ours); and one waiting to get round a hold-up on its
+        // side: two drivers in three stop well short to let it out, for a while.
+        const along = c.len - o.s - c.s
+        if (along < 0.5) continue
+        const ol = -1 - (o.lat + GIVE_L * o.give)
+        if (o.want > 4 && o.want < 40 && c.around === 0 && c.politeT < 10 && c.id % 3 !== 0 && along < 220) {
+          // (only if there is room to stop gently that far off; too near already, it drives on by)
+          const g = along - c.halfLen - o.halfLen - o.wantPass - 65
+          if (g > (c.speed * c.speed) / 6) {
+            if (g < out.gap) {
+              out.gap = g
+              out.v = 0
+              out.car = o
+              out.player = false
+            }
+            continue
+          }
+        }
+        if (Math.abs(ol - lat) > 0.72 || along > (o.around === 1 || passing ? 150 : full)) continue
+        let g = along - c.halfLen - o.halfLen - Math.max(0, o.speed) * 1.5
+        // (one out round a hold-up gets room to finish and pull back in before us)
+        if (o.around === 1) g -= Math.max(0, o.aroundEnd - o.s) + 45
+        if (g < out.gap) {
+          out.gap = g
+          out.v = 0
+          out.car = o
+          out.player = false
+        }
+        continue
+      }
       // Anything else: a short straight look ahead.
       const rx = o.x - c.x
       const rz = o.z - c.z
       const along = rx * fx + rz * fz
-      if (along < 0.5 || along > (Math.abs(o.speed) < 3 ? full : reach)) continue
+      if (along < 0.5) continue
+      // (a car out round a hold-up, coming at us, is seen a long way off: we slow for it early; and when we are the
+      // one out there, whoever comes the other way is seen as far)
+      const near = along <= (Math.abs(o.speed) < 3 ? full : reach)
+      const out1 = o.mode === TC_DRIVE && o.around === 1
+      if (!near && !((out1 || passing) && o.mode === TC_DRIVE && along <= 150)) continue
       const across = Math.abs(rx * fz - rz * fx)
-      if (across > 1.9) continue
-      // Someone coming the other way in the next lane is no obstacle; a car crossing in front is.
+      if (across > (out1 ? 0.9 * this.laneW(o) : 1.9)) continue
       const cosH = Math.sin(o.yaw) * Math.sin(c.yaw) + Math.cos(o.yaw) * Math.cos(c.yaw)
-      if (o.mode === TC_DRIVE && cosH < -0.3) continue
-      if (o.mode === TC_DRIVE && cosH < 0.7 && along > 25) continue
-      const g = along - c.halfLen - o.halfLen
+      const passer = out1 && cosH < -0.3
+      if (!near && !(cosH < -0.3)) continue
+      if (!passer && across > 1.9) continue
+      // Someone coming the other way in the next lane is no obstacle; a car crossing in front is.
+      if (o.mode === TC_DRIVE && cosH < -0.3 && c.around !== 1 && o.around !== 1) continue
+      // Out round a hold-up: what stands in our own lane is what we are getting past (the creep out keeps us off it).
+      if (passing && cosH > -0.3 && Math.abs(this.side * (rx * c.rdz - rz * c.rdx) - home) < 0.6 * wl) continue
+      // (crossing cars only near: one coming at us head on counts as far as we look)
+      if (o.mode === TC_DRIVE && cosH > -0.3 && cosH < 0.7 && along > 25) continue
+      // (one coming at us, on the wrong side or because we are: nearer by the ground it covers while we stop)
+      let g = along - c.halfLen - o.halfLen - (cosH < -0.3 ? Math.max(0, -(o.vx * fx + o.vz * fz)) * 1.5 : 0)
+      // (and one out round a hold-up gets room to finish and pull back in before us)
+      if (passer) g -= Math.max(0, o.aroundEnd - o.s) + 45
       if (g < out.gap) {
         out.gap = g
         out.v = Math.max(0, o.vx * fx + o.vz * fz)
@@ -1206,7 +1414,8 @@ export class Traffic implements TrafficWorld {
       const rx = this.px - c.x
       const rz = this.pz - c.z
       const along = rx * fx + rz * fz
-      if (along > 0.5 && along < full) {
+      const inHome = passing && Math.abs(this.side * (rx * c.rdz - rz * c.rdx) - home) < 0.6 * wl
+      if (along > 0.5 && along < full && !inHome) {
         const across = Math.abs(rx * fz - rz * fx)
         if (across < 1.9 + this.pHalfWid * 0.4) {
           const g = along - c.halfLen - this.pHalfLen
@@ -1288,8 +1497,8 @@ export class Traffic implements TrafficWorld {
     if (c.lane > n - 1) c.lane = n - 1
     c.lcHold += dt
     c.lcT -= dt
-    // The player wanting by in an inner lane: move over soon, not when it next suits.
-    const yieldOut = c.backT > 0.7 && c.lane < n - 1
+    // The player's horn behind a car in an inner lane: move over soon, not when it next suits.
+    const yieldOut = c.ask > 0 && c.askT > 0.5 && c.lane < n - 1
     if (yieldOut && c.lcT > 0.3) c.lcT = 0.3
     // A super highway's third lane: how much of it is left, and whether this car is near its end, still in it.
     const base = c.kind === 0 && c.edge ? LANES[c.edge.cls] : n
@@ -1366,7 +1575,7 @@ export class Traffic implements TrafficWorld {
       }
     }
     // Edging out from a standstill and someone comes along that lane who could not stop for us: back in, for now.
-    if (c.kind === 0 && c.speed < 6 && Math.abs(c.lane - c.lat) > 0.06) {
+    if (c.kind === 0 && c.around === 0 && c.speed < 6 && Math.abs(c.lane - c.lat) > 0.06) {
       const from = c.lane - Math.sign(c.lane - c.lat)
       // (never back into a lane that has ended)
       if (Math.abs(c.lat - from) < 0.55 && from < n) {
@@ -1384,18 +1593,23 @@ export class Traffic implements TrafficWorld {
       }
     }
     // The glide: about three and a half seconds from one lane to the next, smooth at both ends.
-    const err = c.lane - c.lat
+    // (round a hold-up on a one-lane road: the middle of the other side's lane)
+    const goal = c.around === 1 ? -1 : c.lane
+    const err = goal - c.lat
     if (Math.abs(err) < 0.004 && Math.abs(c.latV) < 0.01) {
-      c.lat = c.lane
+      c.lat = goal
       c.latV = 0
       c.latE = 0
       if (c.kind !== 2 && c.turn === 0 && c.lcHold > 0.5) c.signal = 0
       return
     }
     const a = 2.3 * err - 2.6 * c.latV
-    c.latV = clamp(c.latV + a * dt, -0.42, 0.42)
-    // A car all but stopped finishes moving over slowly, nose angled out, as a driver edges round a hold-up.
-    c.latE = c.latV * (0.35 + 0.65 * Math.min(1, c.speed / 5))
+    const lv = c.heavy ? 0.32 : 0.42
+    c.latV = clamp(c.latV + a * dt, -lv, lv)
+    // A car all but stopped finishes moving over slowly, nose angled out, as a driver edges round a hold-up (a long
+    // lorry or bus hardly at all: it must roll to turn).
+    const still = c.heavy ? 0.15 : 0.35
+    c.latE = c.latV * (still + (1 - still) * Math.min(1, c.speed / 5))
     c.lat += c.latE * dt
   }
 
@@ -1700,6 +1914,486 @@ export class Traffic implements TrafficWorld {
     return true
   }
 
+  /* ================================================================== */
+  /* Letting the player by, and getting round hold-ups                  */
+  /* ================================================================== */
+
+  /**
+   * The player's horn: the nearest car ahead in the player's way, going the same way, is asked to let the player by
+   * (for a few seconds after the horn stops). A police car's siren asks every car ahead going that way.
+   */
+  private hear(p: PlayerProbe, fx: number, fz: number): void {
+    const reach = Math.min(75, 28 + 1.6 * Math.abs(p.speed))
+    let best: Car | null = null
+    let bestD = reach
+    for (let i = 0; i < POOL; i++) {
+      const c = this.cars[i]
+      if (!c.active || c.mode !== TC_DRIVE || c.leaving || c.kind === 2) continue
+      const rx = c.x - p.x
+      const rz = c.z - p.z
+      const along = rx * fx + rz * fz
+      if (along < 1 || along > reach) continue
+      if (Math.abs(rx * fz - rz * fx) > (p.siren ? 6 : 2.6)) continue
+      // Going the player's way.
+      if (-Math.sin(c.yaw) * fx - Math.cos(c.yaw) * fz < 0.6) continue
+      if (p.siren) c.ask = 6
+      else if (along < bestD) {
+        bestD = along
+        best = c
+      }
+    }
+    if (best) best.ask = 6
+  }
+
+  /**
+   * The pull toward the verge (`give`, 0..1), as a driver steers it: it starts and ends gently, so the nose never
+   * turns suddenly at either end; it goes only as the car rolls along (nothing moves sideways while it stands); and a
+   * lorry or a bus takes its time.
+   */
+  private ease(c: Car, to: number, v: number, dt: number): void {
+    const roll = Math.min(1, v / 4)
+    const k = c.heavy ? 0.8 : 1.6
+    const vMax = c.heavy ? 0.3 : 0.45
+    const t = dt * roll
+    c.giveV = clamp(c.giveV + (k * (to - c.give) - 2 * Math.sqrt(k) * c.giveV) * t, -vMax, vMax)
+    c.give += c.giveV * t
+    if (c.give <= 0) {
+      c.give = 0
+      if (c.giveV < 0) c.giveV = 0
+    } else if (c.give >= 1) {
+      c.give = 1
+      if (c.giveV > 0) c.giveV = 0
+    }
+    c.giveE = c.giveV * roll
+  }
+
+  /**
+   * What a car is held up behind, if it is something standing that will not soon move off by itself: 1 the player at
+   * a standstill, 2 a knocked car (or a parked one shoved into the road), 3 a car on the open road far from its end
+   * waiting to get round one of those itself. A queue at a junction or at the lights is none of these: 0.
+   */
+  private blocking(c: Car, a: Near): number {
+    if (a.gap > 40 || a.v > 0.6) return 0
+    if (a.player) return Math.abs(this.pv) < 1 ? 1 : 0
+    const o = a.car
+    if (!o) return 0
+    if (o.mode === TC_KNOCKED || o.mode === TC_PARKED) return 2
+    if (o.mode === TC_DRIVE && c.kind === 0 && o.kind === 0 && o.speed < 0.6 && o.around === 0 && o.want > 0 && !this.facing(c, o) && o.len - o.s > 70 && c.len - c.s > 90) return 3
+    return 0
+  }
+
+  /** How far along our heading a car reaches from its middle, either way (a knocked one may stand at an angle). */
+  private extent(o: Car, fx: number, fz: number): number {
+    const ox = -Math.sin(o.yaw)
+    const oz = -Math.cos(o.yaw)
+    return Math.abs(ox * fx + oz * fz) * o.halfLen + Math.abs(ox * fz - oz * fx) * o.halfWid
+  }
+
+  /**
+   * Metres from a car's middle to where its middle is clear past the hold-up ahead (all of it: things standing in
+   * our lane close one behind another count as one), with room to pull back in; Infinity if that is too far to pass.
+   * Leaves the widest half-width in it in passHalfW.
+   */
+  private passLength(c: Car, a: Near): number {
+    const fx = c.rdx
+    const fz = c.rdz
+    const w = this.laneW(c)
+    const edge = c.kind === 0 ? c.edge : null
+    let far = c.halfLen + a.gap + 2 * (a.player ? this.pHalfLen : a.car ? this.extent(a.car, fx, fz) : 2)
+    this.passHalfW = a.player ? this.pHalfWid : a.car ? a.car.halfWid : 1
+    // (anything standing with less than our own length and some room between it and the last is part of it: there is
+    // no pulling back in there)
+    const join = 2 * c.halfLen + 7
+    for (let round = 0; round < 8; round++) {
+      let grew = false
+      for (let i = 0; i < POOL; i++) {
+        const o = this.cars[i]
+        if (o === c || !o.active) continue
+        // (a queue creeping up behind it counts as part of it too)
+        if (o.mode === TC_DRIVE && (o.speed > 3 || o.around !== 0)) continue
+        const rx = o.x - c.x
+        const rz = o.z - c.z
+        let along = rx * fx + rz * fz
+        if (along < 0 || along > far + 40) continue
+        // In our lane: not parked at the kerb out of the way, nor on the other side. (Measured along the road, round
+        // its bends.)
+        let ol = c.lane - (this.side * (rx * fz - rz * fx)) / w
+        if (edge) {
+          if (!this.locate(c, o.x, o.z, far + 60)) continue
+          along = this.qS - c.s
+          ol = this.qOff / w - 0.5
+          if (along < 0 || along > far + 40) continue
+        }
+        if (Math.abs(ol - c.lane) > 0.55 + o.halfWid / (2 * w)) continue
+        const ext = this.extent(o, fx, fz)
+        if (along - ext > far + join) continue
+        if (along + ext > far + 0.01) {
+          far = along + ext
+          grew = true
+        }
+        if (o.halfWid > this.passHalfW) this.passHalfW = o.halfWid
+      }
+      // The player standing in our lane.
+      if (Math.abs(this.pv) < 1 && !(edge && Number.isNaN(this.pS))) {
+        const rx = this.px - c.x
+        const rz = this.pz - c.z
+        const along = edge ? this.pS - c.s : rx * fx + rz * fz
+        const ol = edge ? this.pOff / w - 0.5 : c.lane - (this.side * (rx * fz - rz * fx)) / w
+        if (along > 0 && Math.abs(ol - c.lane) < 0.55 + this.pHalfWid / (2 * w) && along - this.pHalfLen <= far + join && along + this.pHalfLen > far + 0.01) {
+          far = along + this.pHalfLen
+          grew = true
+          if (this.pHalfWid > this.passHalfW) this.passHalfW = this.pHalfWid
+        }
+      }
+      if (!grew) break
+    }
+    const pass = far + c.halfLen + 3.5
+    return pass > 75 ? Infinity : pass
+  }
+
+  /**
+   * Whether the other side of the road is clear far enough ahead to get past the hold-up and back in, `pass` metres
+   * on. To `start` it asks for a wide margin; carrying on, only that nobody gets there first, so a pass is not
+   * called off a moment after it starts.
+   */
+  private otherSideClear(c: Car, pass: number, start: boolean): boolean {
+    const fx = c.rdx
+    const fz = c.rdz
+    const w = this.laneW(c)
+    // Seconds out there: pulling out slowly, past, and back in.
+    const T = pass / ((c.heavy ? 6.5 : 9) * 0.6) + (start ? 3 : 1)
+    // Everyone is measured along the road and across it, in lanes as this car counts them (-1 the other side's).
+    const edge = c.kind === 0 ? c.edge : null
+    const far = start ? 260 : 200
+    for (let i = 0; i < POOL; i++) {
+      const o = this.cars[i]
+      if (o === c || !o.active) continue
+      let along: number
+      let ol: number
+      let toward: boolean
+      if (edge && o.mode === TC_DRIVE && o.kind === 0 && o.edge === edge) {
+        toward = o.dir !== c.dir
+        along = (toward ? c.len - o.s : o.s) - c.s
+        const lat = o.lat + GIVE_L * o.give
+        ol = toward ? -1 - lat : lat
+      } else {
+        const rx = o.x - c.x
+        const rz = o.z - c.z
+        if (rx * rx + rz * rz > far * far || rx * fx + rz * fz < -15) continue
+        toward = -Math.sin(o.yaw) * fx - Math.cos(o.yaw) * fz < -0.3
+        if (edge) {
+          if (!this.locate(c, o.x, o.z, far)) continue
+          along = this.qS - c.s
+          ol = this.qOff / w - 0.5
+        } else {
+          along = rx * fx + rz * fz
+          ol = c.lat - (this.side * (rx * fz - rz * fx)) / w
+        }
+      }
+      if (along < -15 || along > far) continue
+      // (one going round the same hold-up, out there with us, is not in the way: we follow it; see below)
+      const mate = o.mode === TC_DRIVE && !toward && (o.around === 1 || (!start && o.around === 2))
+      if (o.mode !== TC_DRIVE || (Math.abs(o.speed) < 0.5 && !toward && !mate)) {
+        // Standing in the other side's lane, beside us or within the stretch we need.
+        if (Math.abs(ol + 1) < 0.55 + o.halfWid / (2 * w) && along > -(c.halfLen + o.halfLen + 1) && along < pass + 8) return false
+        continue
+      }
+      if (ol > 0.6 || ol < -2.2) continue
+      if (toward) {
+        // Coming the other way: it must not reach us before we are back in, unless it has room to slow and let us
+        // finish (gently, to start; carrying on, so long as it can still stop firmly). One standing soon comes on.
+        const v = start ? Math.max(o.speed, 8) : o.speed
+        if (along < (start ? pass + 25 + Math.min(v * T * 1.25, (v * v) / 4 + v * 1.5) : pass + (v < 0.5 ? c.halfLen + o.halfLen + 3 : 12 + Math.min(v * T, (v * v) / 6 + v)))) return false
+      } else if (along > 0) {
+        // Going our way, out there ahead: one standing or driving there, or one gone round some way ahead. One just
+        // setting off round right in front of us we follow out (as a queue gets past a hold-up, one after another).
+        const follow = o.around === 1 && along < c.halfLen + o.halfLen + 22
+        if (along < pass + 12 && (start ? (ol < -0.3 || o.around === 1) && !follow : ol < -0.3 && o.around !== 1)) return false
+      } else if (start && o.around === 1 && ol < -0.3 && along > -(c.halfLen + o.halfLen + 3 + o.speed * 1.5)) return false // one coming past
+    }
+    // The player on the other side.
+    let along: number
+    let ol: number
+    if (edge) {
+      if (Number.isNaN(this.pS)) return true
+      along = this.pS - c.s
+      ol = this.pOff / w - 0.5
+    } else {
+      const rx = this.px - c.x
+      const rz = this.pz - c.z
+      along = rx * fx + rz * fz
+      ol = c.lat - (this.side * (rx * fz - rz * fx)) / w
+    }
+    if (along > -15 && ol < -0.3 && ol > -2.2) {
+      const toward = -(this.pvx * fx + this.pvz * fz)
+      if (along < pass + 20 + Math.max(0, toward) * T) return false
+    }
+    return true
+  }
+
+  /** Whether car `o` faces the other way from car `c`. */
+  private facing(c: Car, o: Car): boolean {
+    return Math.sin(o.yaw) * Math.sin(c.yaw) + Math.cos(o.yaw) * Math.cos(c.yaw) < -0.3
+  }
+
+  /**
+   * Held up behind something standing in a one-lane road: once the car has waited a moment, and the other side is
+   * clear far enough ahead to get past and back in before the end of this piece of road, it goes round.
+   */
+  private tryAround(c: Car, a: Near, nLanes: number): void {
+    if (nLanes !== 1 || c.kind === 2 || c.turn !== 0 || c.aroundT > 0 || c.speed > 1 || c.leaving || a.gap > 14) return
+    const blk = this.blocking(c, a)
+    if (blk === 0 || c.wait < (blk === 1 ? 2.5 : blk === 2 ? 1.5 : 2)) return
+    const pass = this.passLength(c, a)
+    // (well short of the end of the road, too: who comes in at the far junction cannot be seen in time)
+    if (pass === Infinity || c.s + pass + 45 > c.len) {
+      c.aroundT = 2
+      return
+    }
+    if (!this.otherSideClear(c, pass, true)) {
+      c.aroundT = 0.6
+      c.want = c.wait
+      c.wantPass = pass
+      return
+    }
+    c.around = 1
+    c.want = 0
+    c.outHold = false
+    // (the time spent waiting behind it is over: the clock now counts any hold-up out there)
+    c.wait = 0
+    c.aroundS0 = c.s + c.halfLen + a.gap
+    c.aroundEnd = c.s + pass
+    c.aroundW = c.halfWid + this.passHalfW + 0.35
+    c.signal = -this.side
+  }
+
+  /** Out round a hold-up: back in once past it; called off if someone comes the other way before we are level with it. */
+  private keepAround(c: Car, a: Near): void {
+    if (c.around === 1) {
+      if (c.s >= c.aroundEnd || c.outHold) {
+        // Back in only where there is room in our own lane. Else get past that too, once the other side is clear far
+        // enough (it waits out there meanwhile; whoever is coming gives it room).
+        const b = this.nE
+        this.inLane(c, b)
+        if (b.gap >= 2 + 0.15 * c.speed) {
+          c.around = 2
+          c.outHold = false
+          return
+        }
+        const more = this.passLength(c, b)
+        if (more !== Infinity && c.s + more + 20 < c.len) {
+          if (c.aroundEnd < c.s + more) c.aroundEnd = c.s + more
+          c.outHold = !this.otherSideClear(c, more, false)
+        } else c.outHold = true
+        // (should it be shut in out there for good, it goes)
+        if (c.outHold && c.wait > 25) this.vanish(c)
+        return
+      }
+      // Until level with it, the other side must stay clear (one car out there at a time): else call it off,
+      // back in behind the hold-up, and try again later. Once level, it carries on; anyone coming stops for it.
+      // (level: its nose beside the hold-up, it can no longer pull back in behind it)
+      const level = c.s + c.halfLen > c.aroundS0 - 0.3
+      if (!level && ((a.gap < 32 + 2 * c.speed && (a.player || (a.car !== null && this.facing(c, a.car)))) || !this.otherSideClear(c, c.aroundEnd - c.s, false))) {
+        c.around = 2
+        c.aroundT = 4
+        return
+      }
+      // Something out there that does not clear: back in all the same (while still behind the hold-up), and try again later.
+      if (!level && c.wait > 8) {
+        c.around = 2
+        c.aroundT = 5
+      }
+    } else if (Math.abs(c.lat - c.lane) < 0.05) c.around = 0
+  }
+
+  /**
+   * What is next in a car's own lane ahead of it (or beside it) on its open road, measured along the road, into `out`:
+   * for one out round a hold-up, whether it has room to pull back in.
+   */
+  private inLane(c: Car, out: Near): void {
+    out.gap = Infinity
+    out.v = 0
+    out.car = null
+    out.player = false
+    const edge = c.kind === 0 ? c.edge : null
+    if (!edge) return
+    const w = this.laneW(c)
+    for (let i = 0; i < POOL; i++) {
+      const o = this.cars[i]
+      if (o === c || !o.active) continue
+      let along: number
+      let ext: number
+      if (o.mode === TC_DRIVE) {
+        if (o.kind !== 0 || o.edge !== edge || o.dir !== c.dir || Math.abs(o.lat - c.lane) > 0.7) continue
+        along = o.s - c.s
+        ext = o.halfLen
+      } else {
+        if (!this.locate(c, o.x, o.z, 70)) continue
+        along = this.qS - c.s
+        if (Math.abs(this.qOff / w - 0.5 - c.lane) > 0.55 + o.halfWid / (2 * w)) continue
+        ext = this.extent(o, c.rdx, c.rdz)
+      }
+      if (along < -(c.halfLen + ext)) continue
+      const g = along - c.halfLen - ext
+      if (g < out.gap) {
+        out.gap = g
+        out.v = o.mode === TC_DRIVE ? Math.max(0, o.speed) : 0
+        out.car = o
+      }
+    }
+    if (!Number.isNaN(this.pS)) {
+      const ds = this.pS - c.s
+      if (ds > -(c.halfLen + this.pHalfLen) && Math.abs(this.pOff - (c.lane + 0.5) * w) < w * 0.55 + this.pHalfWid * 0.5) {
+        const g = ds - c.halfLen - this.pHalfLen
+        if (g < out.gap) {
+          out.gap = g
+          out.v = Math.max(0, this.pv)
+          out.car = null
+          out.player = true
+        }
+      }
+    }
+  }
+
+  /**
+   * Puts a knocked car that has come to rest back on the road it is by, going the way it faces: from where it stands
+   * (it glides into the nearest lane that way as it drives off, its nose coming round as it goes). False, and a
+   * while before it looks again, if no road is close enough.
+   */
+  private rejoin(c: Car): boolean {
+    const fx = -Math.sin(c.yaw)
+    const fz = -Math.cos(c.yaw)
+    let best = Infinity
+    let bEdge: Edge | null = null
+    let bLay: Layout | null = null
+    let bSt: Street | null = null
+    let bDir = 1
+    let bS = 0
+    let bLat = 0
+    let bLanes = 1
+    const seen = new Set<object>()
+    for (const sp of this.spots) {
+      if (sp.edge) {
+        const e = sp.edge
+        if (seen.has(e)) continue
+        seen.add(e)
+        // The nearest point of the road's middle line.
+        let kb = -1
+        let tb = 0
+        let db = 40 * 40
+        for (let k = 0; k < e.n - 1; k++) {
+          const ax = e.px[k]
+          const az = e.pz[k]
+          const sx = e.px[k + 1] - ax
+          const sz = e.pz[k + 1] - az
+          const l2 = sx * sx + sz * sz || 1
+          let t = ((c.x - ax) * sx + (c.z - az) * sz) / l2
+          t = t < 0 ? 0 : t > 1 ? 1 : t
+          const dx = c.x - ax - sx * t
+          const dz = c.z - az - sz * t
+          const d2 = dx * dx + dz * dz
+          if (d2 < db) {
+            db = d2
+            kb = k
+            tb = t
+          }
+        }
+        if (kb < 0) continue
+        let tx = e.tx[kb] + (e.tx[kb + 1] - e.tx[kb]) * tb
+        let tz = e.tz[kb] + (e.tz[kb + 1] - e.tz[kb]) * tb
+        const l = Math.hypot(tx, tz) || 1
+        tx /= l
+        tz /= l
+        const dir = fx * tx + fz * tz >= 0 ? 1 : -1
+        const sp0 = (kb + tb) * e.step
+        const s = dir > 0 ? sp0 : e.len - sp0
+        if (s < 3 || s > e.len - 3) continue
+        const bx = e.px[kb] + (e.px[kb + 1] - e.px[kb]) * tb
+        const bz = e.pz[kb] + (e.pz[kb + 1] - e.pz[kb]) * tb
+        // Across from the middle line, on the side this way keeps to (see place()).
+        const off = ((c.x - bx) * -tz * dir + (c.z - bz) * tx * dir) * this.side
+        const w = LANE_W[e.cls] * this.gen.roadScale
+        const n = LANES[e.cls]
+        const lat = (off - medAt(e, kb, tb)) / w - 0.5 - c.wob
+        // Off the road by how much (0 on it), and how far the car is turned from the road's way.
+        const outBy = Math.max(0, -0.5 - lat, lat - (n - 0.5)) * w
+        const score = outBy + 3 * (1 - Math.abs(fx * tx + fz * tz))
+        if (outBy < 6 && score < best) {
+          best = score
+          bEdge = e
+          bLay = null
+          bSt = null
+          bDir = dir
+          bS = s
+          bLat = lat
+          bLanes = n
+        }
+      } else if (sp.st && sp.lay) {
+        const st = sp.st
+        if (seen.has(st)) continue
+        seen.add(st)
+        const nd = sp.lay.info
+        const along = st.axis === 0 ? c.x - nd.x : c.z - nd.z
+        if (along < st.a + 3 || along > st.b - 3) continue
+        const dir = (st.axis === 0 ? fx : fz) >= 0 ? 1 : -1
+        const off = (st.axis === 0 ? (c.z - nd.z - st.c) * dir : -(c.x - nd.x - st.c) * dir) * this.side
+        const w = LANE_W[st.cls] * this.gen.roadScale
+        const n = lanesOf(st)
+        const lat = (off - st.med) / w - 0.5 - c.wob
+        const s = dir > 0 ? along - st.a : st.b - along
+        if (s < 3 || s > st.b - st.a - 8) continue
+        const outBy = Math.max(0, -0.5 - lat, lat - (n - 0.5)) * w
+        const score = outBy + 3 * (1 - Math.abs(st.axis === 0 ? fx : fz))
+        if (outBy < 6 && score < best) {
+          best = score
+          bEdge = null
+          bLay = sp.lay
+          bSt = st
+          bDir = dir
+          bS = s
+          bLat = lat
+          bLanes = n
+        }
+      }
+    }
+    if (best === Infinity) {
+      c.restT = -4
+      return false
+    }
+    const yaw0 = c.yaw
+    c.mode = TC_DRIVE
+    c.lane = Math.max(0, Math.min(bLanes - 1, Math.round(bLat)))
+    if (bEdge) this.onEdge(c, bEdge, bDir, bS)
+    else if (bLay && bSt) this.onStreet(c, bLay, bSt, bDir, bS)
+    c.lat = bLat
+    c.latV = 0
+    c.latE = 0
+    c.speed = 0
+    c.acc = 0
+    c.give = 0
+    c.giveV = 0
+    c.giveE = 0
+    c.ask = 0
+    c.around = 0
+    c.aroundT = 0
+    c.want = 0
+    c.outHold = false
+    c.politeT = 0
+    c.backT = 0
+    c.wait = 0
+    c.hornT = 0
+    c.lcHold = 0
+    c.lcT = 1.5
+    c.restT = 0
+    c.yawRate = 0
+    c.yawOff = 0
+    this.place(c)
+    // Its heading stays as it is; the difference from the road's eases out as it drives (drive()).
+    c.yawOff = angDiff(yaw0, c.yaw)
+    c.yaw = yaw0
+    return true
+  }
+
   /** A shoved car: slides, scrubs off speed sideways fast and lengthwise slowly, and stops. */
   private slide(c: Car, dt: number): void {
     const fx = -Math.sin(c.yaw)
@@ -1848,6 +2542,9 @@ export class Traffic implements TrafficWorld {
     c.wob = 0
     c.give = 0
     c.giveV = 0
+    c.giveE = 0
+    c.yawOff = 0
+    c.around = 0
     this.place(c)
     const dx = c.x - p.x
     const dz = c.z - p.z
@@ -2030,9 +2727,15 @@ export class Traffic implements TrafficWorld {
       }
       if (c.mode !== TC_KNOCKED) {
         c.life = 0
+        // (a car that was driving gets going again once it has come to rest: see rejoin())
+        c.drove = c.mode === TC_DRIVE
         ev.push(EV_KNOCK, c.x, c.y, c.z, dv, 0)
       }
       c.mode = TC_KNOCKED
+      c.restT = 0
+      c.around = 0
+      c.ask = 0
+      c.yawOff = 0
       c.hazard = true
       c.signal = 0
       c.vx += jx / c.mass

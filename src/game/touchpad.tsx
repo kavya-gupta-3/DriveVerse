@@ -10,6 +10,7 @@
  */
 import { useLayoutEffect, useRef, useState, type PointerEvent as RPointer, type ReactNode, type RefObject } from 'react'
 
+import { haptics } from '../app/platform'
 import type { PadLayout } from './engine/types'
 import type { Input } from './input'
 
@@ -55,8 +56,8 @@ function Icon({ d, size = 22 }: { d: string; size?: number }) {
     </svg>
   )
 }
-const I_LEFT = 'M15 5l-7 7 7 7'
-const I_RIGHT = 'M9 5l7 7-7 7'
+const I_LEFT = 'M15.5 5l-7 7 7 7'
+const I_RIGHT = 'M8.5 5l7 7-7 7'
 const I_UP = 'M5 15l7-7 7 7'
 const I_DOWN = 'M5 9l7 7 7-7'
 const I_RESET = 'M4 12a8 8 0 1 0 2.6-5.9 M4 4v5h5'
@@ -203,16 +204,37 @@ export function TouchPad(p: TouchPadProps) {
   const steerSide = p.hand
   const driveSide = p.hand === 'left' ? 'right' : 'left'
 
-  const hold = (set: (on: boolean) => void) => ({
+  // A held button: the car hears it the moment the finger lands, the button shows it pressed then (not through
+  // CSS :active, which follows one finger only and comes late on a phone), and a short tick says it took.
+  const hold = (set: (on: boolean) => void) => {
+    const off = (e: RPointer<HTMLElement>): void => {
+      if (!e.currentTarget.hasAttribute('data-held')) return
+      e.currentTarget.removeAttribute('data-held')
+      set(false)
+    }
+    return {
+      onPointerDown: (e: RPointer<HTMLElement>) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        set(true)
+        e.currentTarget.setAttribute('data-held', '')
+        haptics.tap()
+      },
+      onPointerUp: off,
+      onPointerCancel: off,
+      onLostPointerCapture: off,
+      onContextMenu: (e: { preventDefault(): void }) => e.preventDefault(),
+    }
+  }
+  // A tapped button (back on the road): pressed while the finger is on it; it acts as the finger lifts.
+  const tap = {
     onPointerDown: (e: RPointer<HTMLElement>) => {
-      e.currentTarget.setPointerCapture(e.pointerId)
-      set(true)
+      e.currentTarget.setAttribute('data-held', '')
+      haptics.tap()
     },
-    onPointerUp: () => set(false),
-    onPointerCancel: () => set(false),
-    onLostPointerCapture: () => set(false),
-    onContextMenu: (e: { preventDefault(): void }) => e.preventDefault(),
-  })
+    onPointerUp: (e: RPointer<HTMLElement>) => e.currentTarget.removeAttribute('data-held'),
+    onPointerCancel: (e: RPointer<HTMLElement>) => e.currentTarget.removeAttribute('data-held'),
+    onPointerLeave: (e: RPointer<HTMLElement>) => e.currentTarget.removeAttribute('data-held'),
+  }
 
   /* Arrow buttons: both held cancel out. */
   const arrows = useRef({ l: false, r: false })
@@ -400,7 +422,7 @@ export function TouchPad(p: TouchPadProps) {
     <button type="button" ref={p.nitroRef} className="dvt__nitro" aria-label="Nitro (hold)" {...hold((on) => input.setTouchBoost(on))}>N₂O</button>
   ) : null
   const handBtn = <button type="button" className="dvb dvt__small" aria-label="Handbrake" {...hold((on) => input.setTouchHandbrake(on))}>P</button>
-  const resetBtn = <button type="button" className="dvb dvt__small" aria-label="Back on the road" onClick={p.onReset}><Icon d={I_RESET} /></button>
+  const resetBtn = <button type="button" className="dvb dvt__small" aria-label="Back on the road" onClick={p.onReset} {...tap}><Icon d={I_RESET} /></button>
   const hornBtn = <button type="button" className="dvb dvt__small" aria-label="Horn" {...hold((on) => input.setHorn(on))}><Icon d={I_HORN} /></button>
 
   /** Brake and go, with the handbrake and back-on-the-road above them, and the nitro inside. */
